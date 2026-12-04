@@ -28,12 +28,20 @@ import {
   type TerminalFitMode,
 } from "../model/terminalLayout";
 import { IS_MAC } from "../../../platform/tauri/platform";
+import { boldColorFilter } from "../model/boldColor";
+import { applyItermProfile, itermProfile, type ItermProfile } from "../model/itermProfile";
 import "@xterm/xterm/css/xterm.css";
 
 type Props = {
   id: string;
   cwd: string;
   active: boolean;
+  /** Run by the shell as it starts, e.g. `claude --resume <id>`. */
+  command?: string;
+  /** Output, keystrokes, and bells or notification escapes from the agent. */
+  onActivity?: (kind: "output" | "bell" | "input") => void;
+  /** Let an app background image show through the theme's background. */
+  seeThrough?: boolean;
   onMetaChange?: (patch: TerminalMetaPatch) => void;
 };
 
@@ -126,8 +134,12 @@ function terminalFont(): string {
  * Teardown still in flight per PTY id. A view that mounts with an id another
  * view (or a StrictMode replay of itself) is still stopping must wait, or the
  * late kill lands on the replacement shell and drops its data handler.
+ * Kept on globalThis: a hot reload of this module must still see the old
+ * views' teardowns, or it spawns early and the late kill blanks the pane.
  */
-const stoppingPtys = new Map<string, Promise<void>>();
+const stoppingPtys: Map<string, Promise<void>> = ((
+  globalThis as { __monocodeStoppingPtys?: Map<string, Promise<void>> }
+).__monocodeStoppingPtys ??= new Map());
 
 function oscColors() {
   const light = isLightScheme();
@@ -156,7 +168,7 @@ function openTerminalLink(uri: string) {
   void openUrl(uri).catch(() => undefined);
 }
 
-export function TerminalView({ id, cwd, active, onMetaChange }: Props) {
+export function TerminalView({ id, cwd, active, command, onActivity, seeThrough = false, onMetaChange }: Props) {
   const outerRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -164,6 +176,11 @@ export function TerminalView({ id, cwd, active, onMetaChange }: Props) {
   const applySizeRef = useRef<() => void>(() => {});
   const onMetaChangeRef = useRef(onMetaChange);
   onMetaChangeRef.current = onMetaChange;
+  const onActivityRef = useRef(onActivity);
+  onActivityRef.current = onActivity;
+  const seeThroughRef = useRef(seeThrough);
+  seeThroughRef.current = seeThrough;
+  const itermRef = useRef<ItermProfile | null>(null);
   const runningProcessRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -190,6 +207,22 @@ export function TerminalView({ id, cwd, active, onMetaChange }: Props) {
     term.open(host);
     termRef.current = term;
     let closed = false;
+    // iTerm paints bold default-color text in its bold color; xterm can't,
+    // so output is rewritten on its way in (see boldColor.ts).
+    let boldFilter: ((chunk: string) => string) | null = null;
+    const decoder = new TextDecoder();
+    const restyle = () => {
+      const profile = itermRef.current;
+      if (!profile) return;
+      const bold = applyItermProfile(term, profile, isLightScheme(), terminalFont(), seeThroughRef.current);
+      boldFilter = bold ? boldColorFilter(bold) : null;
+    };
+    const profileReady = itermProfile().then((profile) => {
+      if (closed || !profile) return;
+      itermRef.current = profile;
+      restyle();
+      applySizeRef.current();
+    });
 
     const onCopy = (event: ClipboardEvent) => {
       const text = term.getSelection();
@@ -260,7 +293,8 @@ export function TerminalView({ id, cwd, active, onMetaChange }: Props) {
               onMeta(patch);
             }
           }
-          term.write(data);
+          term.write(boldFilter ? boldFilter(decoder.decode(data, { stream: true })) : data);
+          onActivityRef.current?.("output");
         },
         (code) => {
           if (closed) return;
@@ -269,10 +303,14 @@ export function TerminalView({ id, cwd, active, onMetaChange }: Props) {
         },
       );
       didStart = true;
-      return spawnPty(id, cwd, term.cols, term.rows);
+      // Start the agent at its real size: a resize right after launch makes
+      // TUIs such as Claude Code redraw, leaving a second banner above.
+      fitTerminal(term, host, fitMode());
+      return spawnPty(id, cwd, term.cols, term.rows, command);
     };
 
     const starting = (stoppingPtys.get(id) ?? Promise.resolve())
+      .then(() => profileReady)
       .then(start)
       .then(() => {
         if (!closed) spawned.current = true;
@@ -288,7 +326,19 @@ export function TerminalView({ id, cwd, active, onMetaChange }: Props) {
       });
     void starting.catch(() => undefined);
 
+    const bellSub = term.onBell(() => onActivityRef.current?.("bell"));
+    // iTerm-style (OSC 9) and rxvt (OSC 777) notifications mean the agent
+    // wants you; OSC 9;4 is a progress bar, not a notification.
+    const notify9 = term.parser.registerOscHandler(9, (data) => {
+      if (!data.startsWith("4;")) onActivityRef.current?.("bell");
+      return true;
+    });
+    const notify777 = term.parser.registerOscHandler(777, () => {
+      onActivityRef.current?.("bell");
+      return true;
+    });
     const dataSub = term.onData((data) => {
+      onActivityRef.current?.("input");
       void starting
         .then(() => (closed ? undefined : writePty(id, data)))
         .catch(() => undefined);
@@ -315,6 +365,7 @@ export function TerminalView({ id, cwd, active, onMetaChange }: Props) {
 
     const onSchemeChange = () => {
       term.options.theme = terminalTheme(isLightScheme());
+      restyle();
     };
     window.addEventListener(SCHEME_CHANGE_EVENT, onSchemeChange);
 
@@ -387,6 +438,9 @@ export function TerminalView({ id, cwd, active, onMetaChange }: Props) {
       host.removeEventListener("paste", onPaste);
       window.removeEventListener(SCHEME_CHANGE_EVENT, onSchemeChange);
       dataSub.dispose();
+      bellSub.dispose();
+      notify9.dispose();
+      notify777.dispose();
       oscFg.dispose();
       oscBg.dispose();
       oscCursor.dispose();
@@ -407,6 +461,14 @@ export function TerminalView({ id, cwd, active, onMetaChange }: Props) {
       spawned.current = false;
     };
   }, [id]);
+
+  // Setting or clearing a background image restyles a live terminal.
+  useEffect(() => {
+    const term = termRef.current;
+    if (term && itermRef.current) {
+      applyItermProfile(term, itermRef.current, isLightScheme(), terminalFont(), seeThrough);
+    }
+  }, [seeThrough]);
 
   // Identity-stable: the callers pass an inline arrow, so depending on the
   // prop itself would tear down and re-arm the poll — and re-fork `ps` — on
@@ -458,7 +520,8 @@ export function TerminalView({ id, cwd, active, onMetaChange }: Props) {
   return (
     <div
       ref={outerRef}
-      className="monocode-terminal flex h-full w-full min-h-0 min-w-0 flex-col"
+      // iTerm's default window margins: 5pt at the sides, 2pt top and bottom.
+      className="monocode-terminal flex h-full w-full min-h-0 min-w-0 flex-col px-[5px] py-[2px]"
       onMouseDown={() => termRef.current?.focus()}
     >
       <div

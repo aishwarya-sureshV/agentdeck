@@ -1026,7 +1026,7 @@ function Sash({
       aria-valuemax={100}
       aria-valuenow={Math.round(boundary * 100)}
       className={
-        row ? "absolute z-10 w-px bg-stroke" : "absolute z-10 h-px bg-stroke"
+        row ? "absolute z-10 w-px bg-content/10" : "absolute z-10 h-px bg-content/10"
       }
       style={
         row

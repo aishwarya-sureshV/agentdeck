@@ -2853,6 +2853,7 @@ dependencies = [
  "objc2-quartz-core",
  "objc2-user-notifications",
  "open",
+ "plist",
  "png 0.18.1",
  "portable-pty",
  "quinn",

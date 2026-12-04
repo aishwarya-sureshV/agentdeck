@@ -1,3 +1,27 @@
+<h1 align="center">AgentDeck</h1>
+
+<p align="center">
+  <strong>Your coding agents in real terminals, with Monocode's session management.</strong>
+</p>
+
+AgentDeck is a fork of [Monocode](https://github.com/hardbeat920/monocode) that replaces the chat UI with embedded terminals:
+
+- **Every session is a terminal** running Claude Code, Codex, Pi or any CLI agent. Pick the agent when you open a new session.
+- **Sessions you start appear in the sidebar** (Claude, Codex and Pi), and reopening one resumes it.
+- **iTerm look:** your iTerm2 profile's font, spacing, cursor and keys, with a built-in One Dark theme.
+- **Split panes:** ⌘D / ⇧⌘D, ⌥-click or right-click a session to open it beside the current one, with Working / Needs you status on each pane.
+
+Customize anything without reading the code: see [CUSTOMIZING.md](CUSTOMIZING.md). Each change is written so one prompt to a coding agent can make it.
+
+```bash
+npm install
+npx tauri dev
+```
+
+---
+
+_The original Monocode README follows._
+
 <h1 align="center">Monocode</h1>
 
 <p align="center">

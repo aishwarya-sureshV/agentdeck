@@ -3,6 +3,9 @@ use tauri::Manager;
 mod account_identity;
 mod artifacts;
 mod automations;
+mod agent_sessions;
+mod agents;
+mod iterm_profile;
 mod azure_devops;
 mod background_work;
 mod chat_background;
@@ -524,6 +527,10 @@ pub fn run() {
             rate_limits::fetch_claude_usage,
             rate_limits::fetch_opencode_go_usage,
             devin_usage::fetch_devin_usage,
+            agent_sessions::agent_sessions,
+            agents::agent_command,
+            agents::installed_agents,
+            iterm_profile::iterm_profile,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

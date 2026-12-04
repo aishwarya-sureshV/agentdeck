@@ -719,6 +719,11 @@ import {
 import { PaneTree } from "../features/workspace/ui/PaneTree";
 import { SessionPane } from "../features/sessions/ui/SessionPane";
 import { SessionSurface } from "../features/sessions/ui/SessionSurface";
+import { importAgentSessions } from "../features/sessions/data/agentSessions";
+import {
+  useTerminalStatuses,
+  type TerminalStatus,
+} from "../features/terminal/model/terminalStatus";
 import { ProjectTerminalDock } from "../features/terminal/ui/ProjectTerminalDock";
 import { lazySurface } from "../shared/ui/lazySurface";
 import { preloadNavigationWhenIdle } from "./model/preloadNavigation";
@@ -2028,6 +2033,12 @@ function Workspace({
     tabs.find((t) => t.id === activeTabId) ??
     filterTabsForProject(tabs, sessions, projectCwd)[0] ??
     tabs[0];
+  // Sessions in the visible tab's panes, in layout order, for sidebar markers.
+  const activePaneLayout = activeTab?.layout;
+  const activePaneIds = useMemo(
+    () => (activePaneLayout ? leafIds(activePaneLayout) : []),
+    [activePaneLayout],
+  );
   const active =
     sessions.find((session) => session.id === activeTab?.focusedId) ??
     sessions.find(
@@ -2337,6 +2348,17 @@ function Workspace({
   }
   const approvalSessionIds = approvalSessionIdsRef.current;
 
+  // Terminal sessions report Working / Needs you themselves.
+  const terminalStatuses = useTerminalStatuses();
+  const sidebarBusyIds = useMemo(
+    () => withTerminalStatus(busySessionIds, terminalStatuses, "working"),
+    [busySessionIds, terminalStatuses],
+  );
+  const sidebarApprovalIds = useMemo(
+    () => withTerminalStatus(approvalSessionIds, terminalStatuses, "needs-you"),
+    [approvalSessionIds, terminalStatuses],
+  );
+
   const activeSessionId = inboxViewOpen
     ? inboxAskPortal?.sessionId
     : shownMonoSessionId && monoShownSessionFocused
@@ -2556,7 +2578,27 @@ function Workspace({
     const key = normalizeProjectPath(cwd);
     setHistoryErrorCwd((prev) => (prev === key ? null : prev));
     try {
-      const rows = await listSessionsByProject(cwd);
+      let rows = await listSessionsByProject(cwd);
+      // Agent sessions started in any terminal (this app's or iTerm) join the list.
+      const imported = await importAgentSessions(cwd, rows);
+      if (imported.length) {
+        rows = await listSessionsByProject(cwd);
+        // An open tab that started one of them takes its title and agent id.
+        const byId = new Map(imported.map((session) => [session.id, session]));
+        updateSessionState(sessionsRef, setSessions, (sessions) =>
+          sessions.map((session) => {
+            const found = byId.get(session.id);
+            return found
+              ? {
+                  ...session,
+                  title: found.title,
+                  providerSessionId: found.providerSessionId,
+                  blocks: session.blocks.length ? session.blocks : found.blocks,
+                }
+              : session;
+          }),
+        );
+      }
       if (cwd !== sidebarCwdRef.current) return;
       setHistory((current) => replaceProjectHistory(current, cwd, rows));
       setLoadedProjects((prev) =>
@@ -2572,6 +2614,9 @@ function Workspace({
 
   useEffect(() => {
     void refreshHistory(sidebarCwd);
+    // ponytail: 5s poll of ~/.claude/projects; switch to an fs watcher if it shows in profiles.
+    const timer = window.setInterval(() => void refreshHistory(sidebarCwd), 5000);
+    return () => window.clearInterval(timer);
   }, [sidebarCwd, refreshHistory]);
 
   useEffect(() => {
@@ -13982,6 +14027,7 @@ function Workspace({
       onToggleSessionSidebar={onToggleSessionSidebar}
       onSelect={onSelectTitleTab}
       onNewTerminal={onNewTerminal}
+      onSplit={onSplit}
       onNewSession={
         insetLayout && !settingsOpen && looksLikeProject(sidebarCwd)
           ? onNewFromTitleBar
@@ -14036,8 +14082,9 @@ function Workspace({
       onOpenFilesSearch={onFindInProject}
       searchFocusToken={searchFocusToken}
       sessions={sidebarHistory}
-      busySessionIds={busySessionIds}
-      approvalSessionIds={approvalSessionIds}
+      busySessionIds={sidebarBusyIds}
+      approvalSessionIds={sidebarApprovalIds}
+      paneSessionIds={activePaneIds}
       activeSessionId={activeSessionId}
       status={historyFailed ? "error" : "idle"}
       pending={historyPending}
@@ -15101,4 +15148,14 @@ function sameSettings(
     if (left[key] !== right[key]) return false;
   }
   return true;
+}
+
+/** `ids` plus every session whose terminal reports `status`. */
+function withTerminalStatus(
+  ids: Set<string>,
+  statuses: ReadonlyMap<string, TerminalStatus>,
+  status: TerminalStatus,
+): Set<string> {
+  const extra = [...statuses].filter(([, s]) => s === status).map(([id]) => id);
+  return extra.length ? new Set([...ids, ...extra]) : ids;
 }

@@ -1,0 +1,115 @@
+# Customizing AgentDeck
+
+AgentDeck is Monocode with the chat replaced by real agent terminals. Every
+session is a terminal running Claude Code, Codex, Pi or any CLI agent, with
+an iTerm-style look, split panes and Monocode's session sidebar.
+
+This guide lists every setting and where it lives, so you can make any change
+yourself or hand one sentence to a coding agent. Each recipe below works as a
+one-off prompt: paste it into Claude Code, Codex or Pi opened in this repo.
+
+## Settings you change without touching code
+
+Both files live in `~/.config/monocode/`. AgentDeck reads them when it starts,
+so press **⌘R** (or restart the app) after editing.
+
+### `agents.json`: which agents you can start
+
+Created on first run. One entry per agent:
+
+```json
+{
+  "claude": { "new": "claude", "resume": "claude --resume {id}" },
+  "codex":  { "new": "codex",  "resume": "codex resume {id}" },
+  "pi":     { "new": "pi",     "resume": "pi --session {id}" }
+}
+```
+
+- `new` starts a fresh session; `resume` reopens one, with `{id}` replaced by
+  the agent's own session id.
+- Add flags freely, e.g. `"new": "claude --model opus"`.
+- An agent shows up in the picker only when its `new` command is on your PATH.
+
+### `terminal-theme.json`: font and colors
+
+Every key is optional and wins over the built-in look:
+
+| Key | What it sets |
+|---|---|
+| `fontFamily` | PostScript font name, e.g. `JetBrainsMono-Medium` |
+| `fontSize` | Points, e.g. `13` |
+| `foreground` | Main text, including the agents' replies |
+| `background` | Terminal background when no background image is set |
+| `bold` | Color for bold text that has no color of its own (iTerm's "Bold Color") |
+| `cursor`, `cursorAccent` | Cursor and the text under it |
+| `selectionBackground`, `selectionForeground` | Selected text |
+| `black` … `brightWhite` | The 16 ANSI colors (`red`, `brightBlue`, …) |
+
+The built-in look is `src-tauri/defaults/terminal-theme.json`. Change that file
+to change what everyone gets on a fresh install.
+
+Precedence: your iTerm2 default profile (font, spacing, cursor, keys), then
+the built-in theme, then your `terminal-theme.json`.
+
+## Where things are in the code
+
+| Area | File |
+|---|---|
+| Session pane = terminal running the agent | `src/features/sessions/ui/SessionTerminal.tsx` |
+| Agent picker on a new session | `src/features/sessions/ui/AgentPicker.tsx` |
+| Default agent commands | `src-tauri/src/agents.rs` |
+| Finding agent sessions on disk (sidebar) | `src-tauri/src/agent_sessions.rs` |
+| Importing them as sidebar rows | `src/features/sessions/data/agentSessions.ts` |
+| Reading iTerm's profile, cell size, theme layering | `src-tauri/src/iterm_profile.rs` |
+| Applying font, spacing and colors to xterm | `src/features/terminal/model/itermProfile.ts` |
+| Bold-text color rewrite | `src/features/terminal/model/boldColor.ts` |
+| Terminal view, start-up and sizing | `src/features/terminal/ui/TerminalView.tsx`, `src/features/terminal/model/terminalLayout.ts` |
+| Working / Needs you pane status | `src/features/terminal/model/terminalStatus.ts` |
+| Split buttons in the tab bar | `src/app/shell/TitleBar.tsx` |
+| Sidebar: open beside, pane markers | `src/app/shell/Sidebar.tsx` |
+| Divider between panes | `src/features/workspace/ui/PaneTree.tsx` |
+| Terminal CSS (margins, text rendering) | `src/styles/index.css` (`.monocode-terminal`) |
+
+## One-off prompts
+
+Paste any of these into an agent running in this repo:
+
+- **New agent:** "Add the agent `aider` to AgentDeck: start command `aider`,
+  resume not supported. Follow CUSTOMIZING.md, add it to the harness list and
+  picker with a title and icon, and add it to `default_agents()` in agents.rs."
+- **Sidebar sessions for a new agent:** "Make AgentDeck list `<agent>` sessions
+  in the sidebar. Its transcripts live in `<path>`, with the project folder in
+  `<field>`. Add a parser to agent_sessions.rs like the Pi one, with a fixture test."
+- **Colors:** "In src-tauri/defaults/terminal-theme.json, make replies whiter
+  and the ANSI blue softer."
+- **Spacing:** "Give the AgentDeck terminal 20% more line spacing than iTerm."
+- **Margins:** "Make the terminal's side margins 12px."
+- **Status:** "Make the Working status wait 3 seconds of quiet before clearing."
+
+## Making the agents themselves match
+
+Some of the look comes from the agents' own settings, which live outside this
+repo. To get the same setup:
+
+- **Claude Code uses your palette:** set `"theme": "dark-ansi"` in
+  `~/.claude.json`, or run `/theme` in Claude and choose
+  "Dark mode (ANSI colors only)". Without it, Claude draws in its own fixed colors.
+- **Pi: one color per tool, faint tool names.** With the `pi-open-tui`
+  extension installed, apply `extras/pi-open-tui-tool-colors.patch`:
+
+  ```bash
+  cd ~/.pi/agent/npm/node_modules/pi-open-tui && patch -p1 < /path/to/agentdeck/extras/pi-open-tui-tool-colors.patch
+  ```
+
+  Updating the extension undoes it; apply it again afterwards.
+- **Font:** install [JetBrains Mono](https://www.jetbrains.com/lp/mono/), or
+  set `fontFamily` to a font you have.
+
+## Running it
+
+```bash
+npm install
+npx tauri dev
+```
+
+`npx tauri build` makes the app bundle.

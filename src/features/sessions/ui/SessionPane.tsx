@@ -1,4 +1,8 @@
 import { GripVertical, X } from "../../../shared/ui/icons";
+import { SessionTerminal } from "./SessionTerminal";
+import { HarnessIcon } from "./HarnessIcon";
+import { useTerminalStatus } from "../../terminal/model/terminalStatus";
+import { preferredModelId } from "../model/models";
 import { useSessionSnapshot } from "../model/sessionStateStore";
 import {
   memo,
@@ -849,12 +853,16 @@ const LocalSessionPane = memo(function LocalSessionPane({
           <span
             className={`size-2 shrink-0 rounded-full ${focused ? "bg-accent" : "bg-transparent"}`}
           />
+          {session.providerSessionId || !isEmpty ? (
+            <HarnessIcon harness={session.harness} className="size-3.5 shrink-0" />
+          ) : null}
           <span
             className="min-w-0 flex-1 truncate text-xs text-content"
             title={title}
           >
             {title}
           </span>
+          <PaneStatus sessionId={session.id} />
           <button
             type="button"
             title={`Close Pane (${MOD}W)`}
@@ -872,6 +880,18 @@ const LocalSessionPane = memo(function LocalSessionPane({
           </button>
         </div>
       ) : null}
+      {!remoteSession && !agent && !session.inboxAsk ? (
+        <div className="flex min-h-0 min-w-0 flex-1">
+          <SessionTerminal
+            session={session}
+            active={visible && focused}
+            seeThrough={Boolean(projectBackground?.path || globalBackgroundPath)}
+            onHarnessChange={(harness) =>
+              onModelChange(session.id, harness, preferredModelId(harness))
+            }
+          />
+        </div>
+      ) : (
       <div className="flex min-h-0 min-w-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div
@@ -1290,6 +1310,7 @@ const LocalSessionPane = memo(function LocalSessionPane({
           />
         </div>
       </div>
+      )}
     </div>
   );
 });
@@ -1302,4 +1323,23 @@ function monoUsageProviders(harness: HarnessId): RateLimitProvider[] {
     harness === "devin"
     ? [harness]
     : [];
+}
+
+/** Working / Needs you, from the pane's terminal activity. */
+function PaneStatus({ sessionId }: { sessionId: string }) {
+  const status = useTerminalStatus(sessionId);
+  if (!status) return null;
+  const needs = status === "needs-you";
+  return (
+    <span
+      role="status"
+      className="flex shrink-0 items-center gap-1.5 text-[10px] text-content/60"
+    >
+      <span
+        aria-hidden
+        className={`size-1.5 rounded-full ${needs ? "bg-accent" : "animate-pulse bg-amber-400"}`}
+      />
+      {needs ? "Needs you" : "Working"}
+    </span>
+  );
 }

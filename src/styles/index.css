@@ -3147,6 +3147,8 @@ html.theme-light .mono-pill {
 
 .monocode-terminal .xterm {
   padding: 0;
+  /* iTerm's "thin strokes" on Retina: lighter, crisper glyphs. */
+  -webkit-font-smoothing: antialiased;
 }
 
 .monocode-terminal .xterm-viewport {

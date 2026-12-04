@@ -155,6 +155,8 @@ type Props = {
   onToggleSessionSidebar?: () => void;
   onSelect: (id: string) => void;
   onNewTerminal?: () => void;
+  /** Splits the focused pane, as Pane > Split Right / Down do. */
+  onSplit?: (dir: "right" | "down") => void;
   /** Inset layout: a new session, from the end of the tabs. */
   onNewSession?: () => void;
   onOpenSettings?: () => void;
@@ -766,6 +768,7 @@ function TitleBarComponent({
   onToggleSessionSidebar,
   onSelect,
   onNewTerminal,
+  onSplit,
   onNewSession,
   onOpenSettings,
   onOpenInbox,
@@ -1052,12 +1055,36 @@ function TitleBarComponent({
   // A Mono's own overview holds its changes; app views have none beside them.
   const rightPanelOff = !!mono || rightPanelUnavailable;
   const changesDot = rightPanelDot && !rightPanelOff;
+  const showSplit = !mono && !projectless && !content && Boolean(onSplit);
   const trailingControls =
+    showSplit ||
     showTrailingActions ||
     showRightPanelToggle ||
     (mono && (onToggleMonoOverview || onOpenMonoSettings)) ||
     (!IS_MAC && !hideWindowControls) ? (
       <div className="flex h-full shrink-0 items-stretch">
+        {showSplit ? (
+          <div className="flex items-center gap-0.5 px-1.5">
+            <IconButton
+              label={`Split Pane Right (${MOD}D)`}
+              onClick={() => onSplit?.("right")}
+            >
+              <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden>
+                <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M8 2.75v10.5" stroke="currentColor" strokeWidth="1.4" />
+              </svg>
+            </IconButton>
+            <IconButton
+              label={`Split Pane Down (${MOD}${SHIFT}D)`}
+              onClick={() => onSplit?.("down")}
+            >
+              <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden>
+                <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M1.75 8h12.5" stroke="currentColor" strokeWidth="1.4" />
+              </svg>
+            </IconButton>
+          </div>
+        ) : null}
         {showRightPanelToggle ? (
           // Clear of the window's right edge, like the traffic lights' inset
           // on the left.

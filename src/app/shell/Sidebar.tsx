@@ -304,6 +304,8 @@ type Props = {
   sessions: SessionSummary[];
   busySessionIds: Set<string>;
   approvalSessionIds: Set<string>;
+  /** Sessions in the visible tab's panes, in order; marks their rows. */
+  paneSessionIds?: readonly string[];
   activeSessionId?: string;
   /** Open tabs, including blank ones not yet in history. */
   openSessions?: readonly SessionSummary[];
@@ -429,6 +431,7 @@ function SidebarComponent({
   sessions,
   busySessionIds,
   approvalSessionIds,
+  paneSessionIds,
   activeSessionId,
   openSessions = [],
   status,
@@ -1480,7 +1483,24 @@ function SidebarComponent({
     { kind: "sep" },
     { kind: "item", id: "ungroup", label: "Ungroup" },
   ];
+  const canOpenBeside =
+    !multipleMenuSessions &&
+    !!onPlaceSessionOnPane &&
+    !!activeSessionId &&
+    sessionMenu?.sessionId !== activeSessionId;
   const sessionMenuItems: ExplorerMenuItem[] = [
+    ...(canOpenBeside
+      ? [
+          {
+            kind: "item" as const,
+            id: "open-right",
+            label: "Open to the Right",
+            shortcut: "⌥Click",
+          },
+          { kind: "item" as const, id: "open-below", label: "Open Below" },
+          { kind: "sep" as const },
+        ]
+      : []),
     ...(onCancelReminders && menuReminderTimes.length > 0
       ? [
           {
@@ -1650,6 +1670,14 @@ function SidebarComponent({
     const archived = allMenuSessionsArchived;
     const pinned = allMenuSessionsPinned;
     closeSessionMenu();
+    if ((id === "open-right" || id === "open-below") && activeSessionId) {
+      onPlaceSessionOnPane?.(
+        sessionId,
+        activeSessionId,
+        id === "open-right" ? "right" : "bottom",
+      );
+      return;
+    }
     if (id === "reminder:cancel") {
       onCancelReminders?.(sessionIds);
       return;
@@ -1780,7 +1808,7 @@ function SidebarComponent({
 
   const onSessionCardSelect = (
     sessionId: string,
-    event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean },
+    event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey?: boolean },
   ) => {
     contextSelectionRef.current = false;
     setSessionMenu(null);
@@ -1813,6 +1841,17 @@ function SidebarComponent({
       return;
     }
     selectionAnchorRef.current = sessionId;
+    // ⌥-click opens the session in a new pane beside the focused one.
+    if (
+      event.altKey &&
+      onPlaceSessionOnPane &&
+      activeSessionId &&
+      activeSessionId !== sessionId
+    ) {
+      setSelectedSessionIds(new Set());
+      onPlaceSessionOnPane(sessionId, activeSessionId, "right");
+      return;
+    }
     if (event.ctrlKey || event.metaKey) {
       const next = toggleSessionSelection(selectedSessionIds, sessionId);
       if (next.size === 0) selectionAnchorRef.current = null;
@@ -1852,7 +1891,7 @@ function SidebarComponent({
     () => ({
       select: (
         sessionId: string,
-        event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean },
+        event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey?: boolean },
       ) => cardHandlers.current.onSessionCardSelect(sessionId, event),
       openWorkItem: (item: LinkedWorkItem, sessionId: string) =>
         cardHandlers.current.onOpenInboxItem?.(item, sessionId),
@@ -1972,6 +2011,7 @@ function SidebarComponent({
         done={unseenFinishedIds.has(session.id)}
         linkedUpdate={linkedSessionUpdateIds.has(session.id)}
         needsApproval={listedApprovalSessionIds.has(session.id)}
+        pane={panePosition(paneSessionIds, session.id)}
         dropTarget={isSessionDrop("session", session.id)}
         compact={compact}
         dense={inset}
@@ -4820,6 +4860,7 @@ export const SessionCard = memo(function SessionCard({
   statusLabel,
   project,
   now,
+  pane,
   onSelect,
   onOpenWorkItem,
   onPrefetch,
@@ -4838,6 +4879,8 @@ export const SessionCard = memo(function SessionCard({
   done: boolean;
   linkedUpdate: boolean;
   needsApproval: boolean;
+  /** Where this session sits among the visible tab's split panes. */
+  pane?: { index: number; count: number };
   dropTarget?: boolean;
   compact?: boolean;
   /** One line: status dot, provider mark, title and time, for the inset
@@ -4863,7 +4906,7 @@ export const SessionCard = memo(function SessionCard({
   now: number;
   onSelect: (
     sessionId: string,
-    event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean },
+    event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey?: boolean },
   ) => void;
   onOpenWorkItem?: (item: LinkedWorkItem, sessionId: string) => void;
   onPrefetch?: (sessionId: string) => void;
@@ -4958,6 +5001,12 @@ export const SessionCard = memo(function SessionCard({
     ? NO_BRANCH_LABEL
     : formatGitLabel(session.repo, session.branch);
   const time = formatRelative(session.updatedAt, now);
+  const when = (
+    <>
+      {pane ? <PaneMarker {...pane} /> : null}
+      {statusLabel ?? time}
+    </>
+  );
   const headerRow = !(compact && !orchestrationExpanded) && !modelInFooter;
   const model =
     compact && !orchestrationExpanded
@@ -4997,7 +5046,7 @@ export const SessionCard = memo(function SessionCard({
           <span>Draft</span>
         </>
       ) : (
-        <span>{statusLabel ?? time}</span>
+        <span className="flex items-center gap-1.5">{when}</span>
       )}
     </span>
   );
@@ -5408,7 +5457,7 @@ export const SessionCard = memo(function SessionCard({
                         strokeWidth={1.75}
                       />
                     ) : (
-                      (statusLabel ?? time)
+                      <span className="flex items-center gap-1.5">{when}</span>
                     )}
                   </span>
                 </span>
@@ -5869,4 +5918,36 @@ function formatRelative(value: number, now: number): string {
   } catch {
     return "";
   }
+}
+
+function panePosition(
+  ids: readonly string[] | undefined,
+  sessionId: string,
+): { index: number; count: number } | undefined {
+  const index = ids?.indexOf(sessionId) ?? -1;
+  return ids && ids.length > 1 && index >= 0
+    ? { index, count: ids.length }
+    : undefined;
+}
+
+/** Tiny pane map: one block per split pane, this row's lit. */
+function PaneMarker({ index, count }: { index: number; count: number }) {
+  // ponytail: draws up to 4 blocks in a row; deeper grids still mark the slot by order.
+  const shown = Math.min(count, 4);
+  return (
+    <span
+      role="img"
+      aria-label={`Open in pane ${index + 1} of ${count}`}
+      className="flex shrink-0 items-center gap-[2px]"
+    >
+      {Array.from({ length: shown }, (_, slot) => (
+        <span
+          key={slot}
+          className={`h-2 w-1.5 rounded-[2px] ${
+            slot === Math.min(index, shown - 1) ? "bg-accent" : "bg-content/20"
+          }`}
+        />
+      ))}
+    </span>
+  );
 }

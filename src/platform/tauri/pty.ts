@@ -132,8 +132,10 @@ export async function spawnPty(
   cwd: string,
   cols: number,
   rows: number,
+  /** Started by the shell itself, so nothing is typed or echoed. */
+  command?: string,
 ): Promise<void> {
-  await invoke("pty_spawn", { id, cwd, cols, rows });
+  await invoke("pty_spawn", { id, cwd, cols, rows, command: command ?? null });
 }
 
 export async function writePty(id: string, data: string): Promise<void> {

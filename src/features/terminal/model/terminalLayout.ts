@@ -14,7 +14,7 @@ export function terminalScrollbarWidth(
   return width === undefined ? DEFAULT_SCROLLBAR_WIDTH : width;
 }
 
-function cellSize(term: Terminal): CellSize | null {
+export function cellSize(term: Terminal): CellSize | null {
   const dims = (
     term as unknown as {
       _core?: {
@@ -70,9 +70,20 @@ export function stretchGridToHost(
   }
 }
 
+/** The spacing a terminal returns to outside TUI stretching (iTerm's cell). */
+const gridBase = new WeakMap<Terminal, { lineHeight: number; letterSpacing: number }>();
+
+export function setGridBase(
+  term: Terminal,
+  base: { lineHeight: number; letterSpacing: number },
+): void {
+  gridBase.set(term, base);
+}
+
 export function resetGridStretch(term: Terminal): void {
-  term.options.letterSpacing = 0;
-  term.options.lineHeight = 1;
+  const base = gridBase.get(term);
+  term.options.letterSpacing = base?.letterSpacing ?? 0;
+  term.options.lineHeight = base?.lineHeight ?? 1;
 }
 
 export function fitTerminal(

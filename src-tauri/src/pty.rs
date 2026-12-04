@@ -132,6 +132,7 @@ pub fn pty_spawn(
     cwd: String,
     cols: u16,
     rows: u16,
+    command: Option<String>,
 ) -> Result<(), String> {
     let workdir = working_dir(&cwd);
     let _reservation = crate::worktree_lifecycle::reserve_spawn(&workdir)?;
@@ -143,17 +144,19 @@ pub fn pty_spawn(
 
     #[cfg(unix)]
     {
-        spawn_unix(app, host, id, workdir, cols.max(2), rows.max(2))
+        spawn_unix(app, host, id, workdir, cols.max(2), rows.max(2), command)
     }
 
     #[cfg(windows)]
     {
+        // ponytail: Windows runs a plain shell; agent autostart is macOS/Linux only.
+        let _ = command;
         spawn_windows(app, host, id, workdir, cols.max(2), rows.max(2))
     }
 
     #[cfg(not(any(unix, windows)))]
     {
-        let _ = (app, cwd, cols, rows);
+        let _ = (app, cwd, cols, rows, command);
         Err("Terminals are not supported on this platform.".into())
     }
 }
@@ -249,13 +252,17 @@ fn spawn_unix(
     workdir: std::path::PathBuf,
     cols: u16,
     rows: u16,
+    command: Option<String>,
 ) -> Result<(), String> {
     use std::fs::File;
     use std::os::unix::io::FromRawFd;
     use std::os::unix::process::CommandExt;
     use std::process::Command;
 
-    let (shell, args) = default_shell();
+    let (shell, mut args) = default_shell();
+    if let Some(command) = command.filter(|c| !c.trim().is_empty()) {
+        args.extend(startup_args(&shell, &command));
+    }
     let (master, slave) = open_pty(cols, rows)?;
 
     let mut cmd = Command::new(&shell);
@@ -500,6 +507,12 @@ fn default_shell() -> (String, Vec<String>) {
 }
 
 #[cfg(not(windows))]
+/// Run `command` as the shell starts (rc files loaded, nothing typed or
+/// echoed), then stay in a login shell once it exits.
+fn startup_args(shell: &str, command: &str) -> Vec<String> {
+    vec!["-i".into(), "-c".into(), format!("{command}; exec {shell} -l")]
+}
+
 fn login_args(shell: &str) -> &'static [&'static str] {
     match std::path::Path::new(shell)
         .file_stem()
@@ -822,6 +835,14 @@ mod label_tests {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_command_runs_then_keeps_a_shell() {
+        assert_eq!(
+            startup_args("/bin/zsh", "claude --resume x"),
+            vec!["-i", "-c", "claude --resume x; exec /bin/zsh -l"]
+        );
+    }
 
     #[test]
     fn login_args_for_common_shells() {
