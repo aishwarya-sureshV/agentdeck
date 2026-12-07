@@ -42,6 +42,11 @@ export type CommitTabSource = {
   sha: string;
   shortSha: string;
   subject: string;
+  /** For the commit view's header; absent on tabs saved before it had one. */
+  author?: string;
+  /** Unix seconds. */
+  timestamp?: number;
+  parents?: string[];
 };
 
 /** One orchestration worker, opened for inspection beside its lead. */

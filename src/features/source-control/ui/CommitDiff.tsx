@@ -1,10 +1,46 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Loader } from "../../../shared/ui/icons";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import {
+  AlertCircle,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  GitBranch,
+  Loader,
+  Undo2,
+  X,
+} from "../../../shared/ui/icons";
 import {
   gitCommitFileDiff,
   gitCommitFiles,
+  gitCommitMessage,
+  gitRemoteUrls,
+  gitRevertCommit,
+  notifyGitChanged,
   type GitChangedFile,
 } from "../../../platform/tauri/fs";
+import { copyText } from "../../../platform/tauri/clipboard";
+import { projectName } from "../../../shared/lib/paths";
+import { formatInteger } from "../../../shared/lib/numbers";
+import { blocksFromLines } from "../model/unifiedDiff";
+import {
+  CODE_HOST_LABELS,
+  codeHostFromRemote,
+  commitWebUrl,
+} from "../model/codeHost";
+import type { CommitTabSource } from "../../workspace/model/layout";
+import { formatRelativeTime } from "../../inbox/model/githubTasks";
+import { InboxAvatar } from "../../inbox/ui/InboxComments";
+import {
+  ACTION_GHOST,
+  InboxDetailTab,
+} from "../../inbox/ui/InboxView";
+import {
+  ChangeList,
+  FileSection,
+  cachedIndex,
+  confirmNative,
+} from "./GitChangesPanel";
 import { forEachConcurrent } from "../../../shared/lib/concurrent";
 import type { UnifiedFileDiff } from "../model/unifiedDiff";
 import { prepareUnifiedDiff } from "../model/diffWorker";
@@ -14,7 +50,17 @@ type Props = {
   cwd: string;
   sha: string;
   visible?: boolean;
+  /** With it, the view gets the Inbox-style header, tabs and file tree. */
+  commit?: CommitTabSource;
+  /** The project a worktree belongs to, which names it in the header. */
+  projectCwd?: string;
+  onClose?: () => void;
 };
+
+type CommitTab = "summary" | "code";
+type DiffMode = "hunks" | "full";
+const NO_ACTION = () => {};
+let commitTreeView: "tree" | "list" = "tree";
 
 type LoadedDiff = {
   binary: boolean;
@@ -25,7 +71,18 @@ type LoadedDiff = {
 
 const DIFF_LOAD_CONCURRENCY = 4;
 
-export function CommitDiff({ cwd, sha, visible = true }: Props) {
+export function CommitDiff({
+  cwd,
+  sha,
+  visible = true,
+  commit,
+  projectCwd,
+  onClose,
+}: Props) {
+  const [tab, setTab] = useState<CommitTab>("code");
+  const [diffMode, setDiffMode] = useState<DiffMode>("hunks");
+  const [focus, setFocus] = useState<string | undefined>();
+  const [treeView, setTreeView] = useState(commitTreeView);
   const [files, setFiles] = useState<GitChangedFile[] | null>(null);
   const [diffs, setDiffs] = useState<Map<string, LoadedDiff>>(new Map());
   const [error, setError] = useState<string | null>(null);
@@ -155,10 +212,13 @@ export function CommitDiff({ cwd, sha, visible = true }: Props) {
                 : undefined,
         additions: unified?.additions ?? file.additions,
         deletions: unified?.deletions ?? file.deletions,
-        blocks: unified?.blocks ?? [],
+        blocks:
+          unified && diffMode === "full"
+            ? blocksFromLines(unified.lines, Number.POSITIVE_INFINITY)
+            : (unified?.blocks ?? []),
       };
     });
-  }, [diffs, files]);
+  }, [diffs, diffMode, files]);
 
   const totals = useMemo(() => {
     return models.reduce(
@@ -194,5 +254,342 @@ export function CommitDiff({ cwd, sha, visible = true }: Props) {
     );
   }
 
-  return <UnifiedDiffView files={models} totals={totals} visible={visible} />;
+  if (!commit)
+    return <UnifiedDiffView files={models} totals={totals} visible={visible} />;
+
+  // Rows take each file's counted lines once its diff has loaded.
+  const treeFiles = files.map((file) => {
+    const model = models.find((entry) => entry.id === file.relative);
+    return model
+      ? { ...file, additions: model.additions, deletions: model.deletions }
+      : file;
+  });
+  return (
+    <div className="flex h-full min-h-0 min-w-0 flex-col text-content">
+      <CommitHeader
+        cwd={cwd}
+        project={projectName(projectCwd ?? cwd)}
+        commit={commit}
+        fileCount={files.length}
+        totals={totals}
+        tab={tab}
+        onTab={setTab}
+        diffMode={diffMode}
+        onDiffMode={setDiffMode}
+        onClose={onClose}
+      />
+      {tab === "summary" ? (
+        <CommitSummary cwd={cwd} sha={sha} visible={visible} />
+      ) : (
+        <div className="flex min-h-0 min-w-0 flex-1">
+          <div className="w-60 shrink-0 overflow-y-auto overscroll-none border-r border-stroke py-1">
+            <FileSection
+              title="Files"
+              count={files.length}
+              open
+              onToggle={NO_ACTION}
+              view={treeView}
+              onToggleView={() => {
+                commitTreeView = treeView === "tree" ? "list" : "tree";
+                setTreeView(commitTreeView);
+              }}
+              headerActions={[]}
+            >
+              <ChangeList
+                files={treeFiles}
+                view={treeView}
+                kind="unstaged"
+                selected={focus}
+                busy={null}
+                readOnly
+                onOpenFile={(path) => {
+                  const file = files.find((entry) => entry.path === path);
+                  if (!file) return;
+                  // A second click on the same row scrolls to it again.
+                  setFocus(undefined);
+                  requestAnimationFrame(() => setFocus(file.relative));
+                }}
+                onAction={NO_ACTION}
+                onFolderAction={NO_ACTION}
+              />
+            </FileSection>
+          </div>
+          <div className="relative min-h-0 min-w-0 flex-1">
+            <UnifiedDiffView
+              files={models}
+              totals={totals}
+              visible={visible}
+              fileLayout="cards"
+              initialExpansion="first"
+              focusId={focus}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function useOriginRemote(cwd: string) {
+  const [remote, setRemote] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void gitRemoteUrls(cwd)
+      .then((urls) => {
+        if (!cancelled) setRemote(urls[0] ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [cwd]);
+  return remote;
+}
+
+/** The Inbox detail header, for a commit. */
+function CommitHeader({
+  cwd,
+  project,
+  commit,
+  fileCount,
+  totals,
+  tab,
+  onTab,
+  diffMode,
+  onDiffMode,
+  onClose,
+}: {
+  cwd: string;
+  project: string;
+  commit: CommitTabSource;
+  fileCount: number;
+  totals: { additions: number; deletions: number };
+  tab: CommitTab;
+  onTab: (tab: CommitTab) => void;
+  diffMode: DiffMode;
+  onDiffMode: (mode: DiffMode) => void;
+  onClose?: () => void;
+}) {
+  const remote = useOriginRemote(cwd);
+  const host = remote ? codeHostFromRemote(remote) : null;
+  const webUrl = remote ? commitWebUrl(remote, commit.sha) : null;
+  const branch = cachedIndex(cwd)?.branch;
+  const [copied, setCopied] = useState(false);
+  const [reverting, setReverting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const committed =
+    commit.timestamp != null
+      ? formatRelativeTime(new Date(commit.timestamp * 1000).toISOString())
+      : "";
+  const parent = commit.parents?.[0];
+  const revert = async () => {
+    if (reverting) return;
+    const ok = await confirmNative(
+      `Revert ${commit.shortSha}? This adds a commit on ${branch ?? "the current branch"} that undoes it.`,
+      "Revert",
+    );
+    if (!ok) return;
+    setReverting(true);
+    setActionError(null);
+    try {
+      await gitRevertCommit(cwd, commit.sha);
+      notifyGitChanged();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setReverting(false);
+    }
+  };
+  return (
+    <div data-commit-detail-header className="relative shrink-0 border-b border-stroke">
+      <div className="flex w-full flex-col gap-2.5 px-8 pt-5">
+        <header className="flex flex-col gap-2.5">
+          <div className="flex min-w-0 items-center gap-2 text-[12px] text-content/50">
+            <GitBranch className="size-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="min-w-0 truncate">{project}</span>
+            {branch ? (
+              <>
+                <ChevronRight aria-hidden className="size-3 shrink-0" strokeWidth={1.75} />
+                <span className="min-w-0 truncate">{branch}</span>
+              </>
+            ) : null}
+            <ChevronRight aria-hidden className="size-3 shrink-0" strokeWidth={1.75} />
+            <span className="shrink-0 font-mono">{commit.shortSha}</span>
+            {onClose ? (
+              <button
+                type="button"
+                aria-label="Close commit"
+                title="Close commit"
+                onClick={onClose}
+                className="ml-auto grid size-6 shrink-0 place-items-center rounded-md text-content/50 hover:bg-content/10 hover:text-content"
+              >
+                <X className="size-3.5" strokeWidth={1.75} />
+              </button>
+            ) : null}
+          </div>
+          <h1
+            title={commit.subject}
+            className="line-clamp-2 text-[20px] font-semibold leading-tight text-content"
+          >
+            {commit.subject || commit.shortSha}
+          </h1>
+          <div className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-[12px] text-content/50">
+            {commit.author ? (
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <InboxAvatar name={commit.author} avatarUrl="" />
+                <span className="min-w-0 truncate">
+                  {commit.author}
+                  {committed ? ` committed ${committed}` : ""}
+                </span>
+              </span>
+            ) : null}
+            {parent ? (
+              <>
+                <span aria-hidden>·</span>
+                <span className="shrink-0">
+                  parent <span className="font-mono">{parent.slice(0, 7)}</span>
+                </span>
+              </>
+            ) : null}
+            <span aria-hidden>·</span>
+            <span className="shrink-0">
+              {fileCount} {fileCount === 1 ? "file" : "files"}
+            </span>
+            {totals.additions > 0 || totals.deletions > 0 ? (
+              <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums">
+                <span className="text-diff-add-fg">+{formatInteger(totals.additions)}</span>
+                <span className="text-diff-del-fg">−{formatInteger(totals.deletions)}</span>
+              </span>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              disabled={reverting}
+              onClick={() => void revert()}
+              className={`${ACTION_GHOST} disabled:opacity-40`}
+            >
+              {reverting ? (
+                <Loader className="size-3.5 animate-spin" strokeWidth={1.75} />
+              ) : (
+                <Undo2 className="size-3.5" strokeWidth={1.75} />
+              )}
+              Revert
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void copyText(commit.sha).then(() => {
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 1500);
+                });
+              }}
+              className={ACTION_GHOST}
+            >
+              <Copy className="size-3.5" strokeWidth={1.75} />
+              {copied ? "Copied" : "Copy hash"}
+            </button>
+            {webUrl && host ? (
+              <button
+                type="button"
+                onClick={() => void openUrl(webUrl)}
+                className={ACTION_GHOST}
+              >
+                <ExternalLink className="size-3.5" strokeWidth={1.75} />
+                Open in {CODE_HOST_LABELS[host]}
+              </button>
+            ) : null}
+          </div>
+          {actionError ? (
+            <p className="text-[12px] text-red-400/90">{actionError}</p>
+          ) : null}
+        </header>
+        <div className="flex h-9 items-stretch gap-4">
+          <div role="tablist" aria-label="Commit sections" className="flex items-stretch gap-4">
+            <InboxDetailTab
+              label="Summary"
+              selected={tab === "summary"}
+              onSelect={() => onTab("summary")}
+            />
+            <InboxDetailTab
+              label="Code"
+              count={fileCount}
+              selected={tab === "code"}
+              onSelect={() => onTab("code")}
+            />
+          </div>
+          {tab === "code" ? (
+            <div
+              role="group"
+              aria-label="Diff context"
+              className="ml-auto flex items-center self-center rounded-md border border-content/10 bg-content/[0.03] p-0.5"
+            >
+              {(["hunks", "full"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={diffMode === mode}
+                  onClick={() => onDiffMode(mode)}
+                  className={`rounded px-2.5 py-1 text-[11px] leading-none ${
+                    diffMode === mode
+                      ? "bg-selection text-content"
+                      : "text-content/45 hover:text-content/70"
+                  }`}
+                >
+                  {mode === "hunks" ? "Hunks" : "Full file"}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CommitSummary({
+  cwd,
+  sha,
+  visible,
+}: {
+  cwd: string;
+  sha: string;
+  visible: boolean;
+}) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    void gitCommitMessage(cwd, sha)
+      .then((text) => {
+        if (!cancelled) setMessage(text);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled)
+          setError(reason instanceof Error ? reason.message : String(reason));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cwd, sha, visible]);
+  // The subject is the title; the summary is the rest of the message.
+  const body = message?.split(/\r?\n/).slice(1).join("\n").trim();
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-none">
+      <div className="flex w-full flex-col gap-5 px-8 py-5">
+        {error ? (
+          <p className="text-[13px] text-content/50">{error}</p>
+        ) : message == null ? (
+          <Loader className="size-4 animate-spin text-content/40" strokeWidth={1.75} />
+        ) : body ? (
+          <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-content/85">
+            {body}
+          </p>
+        ) : (
+          <p className="text-[13px] text-content/45">No description</p>
+        )}
+      </div>
+    </div>
+  );
 }

@@ -194,6 +194,7 @@ import {
   type InboxReplyTarget,
 } from "./InboxComments";
 import { InboxPrDiff } from "./InboxPrDiff";
+import { inboxRailRequest } from "../model/inboxRailList";
 import {
   InboxDescriptionSummary,
   InboxPrChangesGlance,
@@ -212,9 +213,9 @@ const MAX_WIDTH = 420;
 // outline variant lines up with the filled and ghost ones.
 const ACTION = "inline-flex items-center gap-1.5 rounded-md px-3 text-[12px]";
 const ACTION_FILLED = `${ACTION} h-6.5 bg-content text-background-base hover:bg-content/80`;
-const ACTION_OUTLINE = `${ACTION} h-7 border border-content/15 text-content/80 hover:bg-content/5`;
+export const ACTION_OUTLINE = `${ACTION} h-7 border border-content/15 text-content/80 hover:bg-content/5`;
 const ACTION_PANEL_HEADER = `${ACTION} h-6.5 text-content/70 hover:bg-content/10 hover:text-content`;
-const ACTION_GHOST = `${ACTION} h-7 text-content/70 hover:bg-content/10 hover:text-content`;
+export const ACTION_GHOST = `${ACTION} h-7 text-content/70 hover:bg-content/10 hover:text-content`;
 const DEFAULT_WIDTH = 280;
 const LINKED_PANEL_MIN_WIDTH = 360;
 const LINKED_PANEL_DEFAULT_WIDTH = 520;
@@ -280,18 +281,8 @@ function InboxProjectMark({
 }
 
 function peekInboxForRail(recents: RecentProject[], cwd: string) {
-  const projects = inboxProjectsForRail(recents, cwd);
-  const filters = pruneInboxFilters(
-    loadInboxFilters(),
-    projects.map((project) => project.path),
-  );
-  return peekInboxList(projects, {
-    assignedToMe: filters.assignedToMe,
-    state: inboxFetchState(filters),
-    search: "",
-    linearHiddenTeamIds: loadHiddenLinearTeamIds(),
-    jiraHiddenProjectIds: loadHiddenJiraProjectIds(),
-  });
+  const { projects, query } = inboxRailRequest(recents, cwd);
+  return peekInboxList(projects, query);
 }
 
 function InboxSourceTab({
@@ -327,7 +318,7 @@ function InboxSourceTab({
   );
 }
 
-function InboxDetailTab({
+export function InboxDetailTab({
   label,
   count,
   selected,
@@ -393,6 +384,11 @@ type Props = {
   target?: LinkedWorkItem | null;
   /** Opens Settings on the card where the given source is connected. */
   onOpenIntegrations: (source: ConnectableInboxSource) => void;
+  /**
+   * Shows only this item's detail, without the list column, as when a pull
+   * request is opened from the sidebar's Changes tab.
+   */
+  focusItem?: InboxItem | null;
 };
 
 export function InboxView({
@@ -415,6 +411,7 @@ export function InboxView({
   onOpenSession,
   target = null,
   onOpenIntegrations,
+  focusItem = null,
 }: Props) {
   const [discussionOpen, setDiscussionOpen] = useState(false);
   const listLock = useLockOverscroll<HTMLDivElement>();
@@ -846,8 +843,11 @@ export function InboxView({
   );
   const waitingForTarget =
     !!targetSelectionKey && selectedKey === targetSelectionKey;
-  const selected =
-    selectedByKey ?? (waitingForTarget ? null : visibleItems[0]) ?? null;
+  // The list's copy is the fresher one once it has loaded.
+  const focusKey = focusItem ? inboxItemKey(focusItem) : null;
+  const selected = focusItem
+    ? (items.find((item) => inboxItemKey(item) === focusKey) ?? focusItem)
+    : (selectedByKey ?? (waitingForTarget ? null : visibleItems[0]) ?? null);
   const updateInboxItem = useCallback((next: InboxItem) => {
     const key = inboxItemKey(next);
     setItems((current) =>
@@ -1195,7 +1195,7 @@ export function InboxView({
       ) : null}
 
       <div className="flex min-h-0 min-w-0 flex-1">
-        {list}
+        {focusItem ? null : list}
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <div className="min-h-0 min-w-0 flex-1">
             <InboxDetailBody

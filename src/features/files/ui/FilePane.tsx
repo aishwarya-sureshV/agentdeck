@@ -162,6 +162,9 @@ function FilePaneComponent({
                 <CommitDiff
                   cwd={file.cwd}
                   sha={file.commit.sha}
+                  commit={file.commit}
+                  projectCwd={file.projectCwd}
+                  onClose={() => onCloseFile(pane.id, file.id)}
                   visible={active}
                 />
               ) : unifiedReview ? (

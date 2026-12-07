@@ -186,11 +186,19 @@ import { FileTree } from "../../features/files/ui/FileTree";
 import { HarnessIcon } from "../../features/sessions/ui/HarnessIcon";
 import { SessionCardPreview } from "../../features/sessions/ui/SessionCardPreview";
 import { LiveAgentsPreview } from "../../features/sessions/ui/LiveAgentsPreview";
-import { ProjectRail } from "./ProjectRail";
+import { ProjectRail, RailBottomBar } from "./ProjectRail";
+import { formatRelative } from "../../shared/lib/relativeAge";
+import {
+  CommitsSection,
+  PullRequestsSection,
+} from "../../features/source-control/ui/ProjectHistoryLists";
+import type { InboxItem } from "../../features/inbox/model/githubTasks";
 import { InboxNotificationMenu } from "../../features/inbox/ui/InboxNotificationMenu";
 import { RailAction, RailSearch } from "./RailAction";
 import { TerminalSpinner } from "../../features/sessions/ui/TerminalSpinner";
 import { DevModeSlot, IconButton, TabVisitNav } from "./TitleBar";
+import { useCodeHost } from "../../features/source-control/hooks/useCodeHost";
+import { CODE_HOST_LABELS } from "../../features/source-control/model/codeHost";
 import { ProjectSearch } from "../../features/projects/ui/ProjectSearch";
 import { Popover } from "../../shared/ui/Popover";
 import {
@@ -356,6 +364,10 @@ type Props = {
   onOpenDiff?: (path: string, kind?: GitFileDiffKind, pin?: boolean) => void;
   onOpenAllChanges?: (kind: GitFileDiffKind) => void;
   onOpenCommit?: (commit: GitHistoryCommit, pin?: boolean) => void;
+  /** Layout B: opens a pull request from the Changes tab in the main view. */
+  onOpenPullRequest?: (item: InboxItem) => void;
+  /** The pull request open in the main view, marked in the Changes tab. */
+  selectedPullRequestKey?: string | null;
   selectedDiffPath?: string;
   selectedDiffKind?: GitFileDiffKind;
   selectedCommitSha?: string;
@@ -470,6 +482,8 @@ function SidebarComponent({
   onOpenDiff,
   onOpenAllChanges,
   onOpenCommit,
+  onOpenPullRequest,
+  selectedPullRequestKey,
   selectedDiffPath,
   selectedDiffKind,
   selectedCommitSha,
@@ -1007,10 +1021,21 @@ function SidebarComponent({
   // automations, and lets new users open their first project and Settings.
   // It stays available without a project; only settings take its place.
   // The classic sidebar only has project-scoped tools and sessions.
+  // Layout B: one column, the Projects list on top and the open project as a
+  // card holding its Sessions, Files and Changes, with the app views below.
+  // The card stays beside Inbox, Notes, Automations and Search, which open in
+  // the main view as commits and pull requests do.
+  const stacked =
+    open && railVisible && !inset && !compactRailVisible && !settingsOpen;
   const sidebarAvailable = inset
     ? !settingsOpen
-    : !otherViewActive && !monoViewActive && inProject;
+    : stacked
+      ? !monoViewActive && inProject
+      : !otherViewActive && !monoViewActive && inProject;
   const sidebarVisible = open && sidebarAvailable;
+  // The card's chevron folds it to its header, as the Workspace one did.
+  const cardCollapsed = stacked && workspaceCollapsed;
+  const codeHost = useCodeHost(stacked ? cwd : undefined);
   // With the sidebar collapsed beside the compact rail, its tab shortcuts
   // open the sidebar temporarily until the user clicks away.
   const drawerMode = compactRailVisible && !open;
@@ -1047,7 +1072,9 @@ function SidebarComponent({
     ? paneHost.open && inProject
       ? paneHost.tab
       : null
-    : tab;
+    : cardCollapsed
+      ? null
+      : tab;
   const panesOpen = paneHost ? paneTab != null : panelOpen;
   const explorer = useRef<{ cwd: string; rootLabel?: string } | null>(null);
   if (panesOpen && paneTab === "files") {
@@ -2138,7 +2165,7 @@ function SidebarComponent({
           type="button"
           role="tab"
           aria-selected={active}
-          aria-label={isChangesTab ? changesLabel : undefined}
+          aria-label={isChangesTab && !stacked ? changesLabel : undefined}
           data-tauri-drag-region="false"
           onClick={() => {
             if (sortable.consumeClick()) return;
@@ -2148,11 +2175,11 @@ function SidebarComponent({
             active ? "bg-selection text-content" : "text-content/50"
           }`}
         >
-          {isChangesTab && hasChangeStats ? (
+          {isChangesTab && hasChangeStats && !stacked ? (
             <DiffStat additions={changeAdditions} deletions={changeDeletions} />
           ) : (
             <span className="block truncate leading-label">
-              {TAB_LABELS[itemId]}
+              {stacked && itemId === "files" ? "Files" : TAB_LABELS[itemId]}
             </span>
           )}
         </button>
@@ -2423,7 +2450,71 @@ function SidebarComponent({
   }, [cwd, pendingFirstLoad, startSpaceSlide]);
   useEffect(() => endSpaceSlide, [endSpaceSlide]);
 
-  const workspaceHeader = (
+  const collapseCardButton = (
+    <button
+      type="button"
+      aria-label={workspaceCollapsed ? "Expand project" : "Collapse project"}
+      aria-expanded={!workspaceCollapsed}
+      onClick={toggleWorkspaceCollapsed}
+      className="grid size-5 shrink-0 place-items-center rounded text-content/50 hover:bg-selection-hover hover:text-content"
+      data-tauri-drag-region="false"
+    >
+      {workspaceCollapsed ? (
+        <ChevronRight className="size-3.5" strokeWidth={1.75} />
+      ) : (
+        <ChevronDown className="size-3.5" strokeWidth={1.75} />
+      )}
+    </button>
+  );
+  // Layout B's card header: the project, its host, and the working-copy
+  // switcher under it.
+  const projectCardHeader = (
+    <div
+      ref={(el) => {
+        slideRefs.current[0] = el;
+      }}
+      className="flex shrink-0 select-none flex-col gap-1 px-2.5 pb-2 pt-2.5"
+      data-tauri-drag-region="deep"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="project-card-logo grid shrink-0 place-items-center">
+          <CurrentProjectIcon
+            cwd={cwd}
+            busy={projectPathBusy(busyProjectPaths, cwd)}
+            mascotClassName="size-3"
+          />
+        </span>
+        <span
+          title={cwd}
+          className="min-w-0 truncate text-sm font-semibold leading-tight text-content"
+        >
+          {projectLabel}
+        </span>
+        {codeHost ? (
+          <span className="shrink-0 rounded bg-content/10 px-1.5 py-0.5 text-[10px] leading-none text-content/60">
+            {CODE_HOST_LABELS[codeHost]}
+          </span>
+        ) : null}
+        <span className="min-w-0 flex-1" />
+        <WorkspaceTitleActions onSearch={onGoToFile} />
+        {collapseCardButton}
+      </div>
+      {!remoteProject && cwd && cwd !== "~" ? (
+        <div className="flex min-w-0 items-center pl-7">
+          <SidebarWorktreeSwitcher
+            worktrees
+            cwd={cwd}
+            tabStats={worktreeTabStats}
+            onSelect={onSelectWorkspace}
+            pending={workspaceSwitchPending}
+            switchError={workspaceSwitchError}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const workspaceHeader = stacked ? projectCardHeader : (
     <div
       ref={(el) => {
         slideRefs.current[0] = el;
@@ -2578,7 +2669,26 @@ function SidebarComponent({
           <SourceControl
             cwd={gitRoot}
             enabled={panesOpen}
-            showGraph={!inset}
+            showGraph={!inset && !stacked}
+            historyLists={
+              stacked ? (
+                <>
+                  <CommitsSection
+                    cwd={gitRoot}
+                    enabled={panesOpen}
+                    selectedSha={selectedCommitSha}
+                    onOpenCommit={onOpenCommit ?? (() => {})}
+                  />
+                  <PullRequestsSection
+                    cwd={cwd}
+                    recents={recents}
+                    enabled={panesOpen}
+                    selectedKey={selectedPullRequestKey}
+                    onOpenPullRequest={onOpenPullRequest ?? (() => {})}
+                  />
+                </>
+              ) : undefined
+            }
             compactHeader={inset}
             textHarness={textHarness}
             selectedPath={selectedDiffPath}
@@ -2618,9 +2728,22 @@ function SidebarComponent({
       className={`relative flex h-full min-h-0 shrink-0 flex-col${
         inset
           ? " inset-sidebar overflow-x-clip"
-          : " body-glass border-r border-stroke"
+          : stacked
+            ? " px-2"
+            : " body-glass border-r border-stroke"
       }`}
     >
+      {/* Layout B draws the open project as a card inside the column; the
+          wrapper is always in the tree so toggling never remounts the list. */}
+      <div
+        className={
+          stacked
+            ? `body-glass flex min-h-0 flex-col overflow-hidden rounded-md border border-stroke${
+                cardCollapsed ? " shrink-0" : " flex-1"
+              }`
+            : "contents"
+        }
+      >
       {/* The inset layout keeps the open-rail header either way: its menu
           switches projects. */}
       {railVisible || inset ? (
@@ -2628,11 +2751,13 @@ function SidebarComponent({
           {workspaceHeader}
           {/* The inset sidebar has no tabs: the project tools live in the
               right panel. */}
-          {inset ? null : (
+          {inset || cardCollapsed ? null : (
             <div
               role="tablist"
               aria-label="Workspace"
-              className="flex h-9 shrink-0 items-center gap-px border-b border-stroke px-2"
+              className={`flex h-9 shrink-0 items-center gap-px border-b border-stroke px-2${
+                stacked ? " border-t" : ""
+              }`}
             >
               {workspaceTabItems}
             </div>
@@ -3146,6 +3271,9 @@ function SidebarComponent({
           )}
         </div>
         {paneHost ? null : changesPane}
+      </>
+      </div>
+      <>
         {showSidebarFooter ? (
           <>
             <LiveAgentsPreview
@@ -3272,8 +3400,6 @@ function SidebarComponent({
     </aside>
   );
 
-  // The Projects rail and the Workspace panel share one column, Projects on top.
-  const stacked = railVisible && sidebarVisible && !inset && !compactRailVisible && !settingsOpen;
   const rails = (
     <>
       {compactRailVisible ? (
@@ -3351,6 +3477,7 @@ function SidebarComponent({
           onOpenWhatsNew={onOpenWhatsNew}
           onDismissUpdate={onDismissUpdate}
           monos={railMonos}
+          column={stacked}
         />
       ) : null}
     </>
@@ -3369,11 +3496,17 @@ function SidebarComponent({
           width. The wrappers stay in the tree either way (display: contents
           when side by side), so toggling never remounts the rail or the
           sessions list and both keep their scroll. */}
-      <div className={stacked ? "flex h-full min-h-0 flex-col" : "contents"}>
+      <div
+        className={
+          stacked
+            ? "sidebar-glass flex h-full min-h-0 flex-col border-r border-stroke"
+            : "contents"
+        }
+      >
         <div
           className={
             stacked
-              ? "flex max-h-[45%] min-h-0 shrink-0 flex-col [&>nav]:min-h-0 [&>nav]:shrink [&>nav]:border-b [&>nav]:border-r"
+              ? "flex max-h-[45%] min-h-0 shrink-0 flex-col [&>nav]:min-h-0 [&>nav]:shrink"
               : "contents"
           }
         >
@@ -3383,6 +3516,23 @@ function SidebarComponent({
           <div className={stacked ? "flex min-h-0 flex-1" : "contents"}>
             {sidebarContent}
           </div>
+        ) : stacked ? (
+          <div className="min-h-0 flex-1" />
+        ) : null}
+        {stacked ? (
+          <RailBottomBar
+            projectPaths={[...collectRailProjects(recents, cwd).keys()]}
+            inboxUnseen={inboxUnseen}
+            onOpenInbox={onOpenInbox}
+            inboxActive={inboxActive}
+            notesEnabled={notesEnabled}
+            onOpenNotes={onOpenNotes}
+            notesActive={notesActive}
+            onOpenAutomations={onOpenAutomations}
+            automationsActive={automationsActive}
+            onOpenSettings={onOpenSettings}
+            onOpenNotificationSettings={onOpenNotificationSettings}
+          />
         ) : null}
       </div>
       {paneHost?.host && paneTab
@@ -5943,29 +6093,6 @@ function TightDiffNumber({ value }: { value: number }) {
 function formatGitLabel(repo?: string, branch?: string): string {
   if (repo && branch) return `${repo}/${branch}`;
   return branch || repo || "";
-}
-
-function formatRelative(value: number, now: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "";
-  const seconds = Math.max(0, Math.round((now - value) / 1000));
-  if (seconds < 60) return "now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    const rest = minutes % 60;
-    return rest ? `${hours}h ${rest}m` : `${hours}h`;
-  }
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d`;
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      month: "short",
-      day: "numeric",
-    }).format(new Date(value));
-  } catch {
-    return "";
-  }
 }
 
 function panePosition(

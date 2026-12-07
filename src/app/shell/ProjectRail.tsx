@@ -146,6 +146,12 @@ type Props = {
   onDismissUpdate?: () => void;
   /** The Monos section above the projects; absent while Monos are off. */
   monos?: MonoRailProps;
+  /**
+   * One column with the open project's card below (layout B): the open
+   * project leaves the list, and Inbox, Notes, Automations and Settings move
+   * to `RailBottomBar` under the card.
+   */
+  column?: boolean;
 };
 
 export function ProjectRail({
@@ -186,6 +192,7 @@ export function ProjectRail({
   onOpenWhatsNew,
   onDismissUpdate,
   monos,
+  column = false,
 }: Props) {
   const trafficLightsVisible = useTrafficLightsVisible();
   const resize = useDragResize({
@@ -260,10 +267,17 @@ export function ProjectRail({
     const status = notificationMuteStatus(notificationPreferences[project.id]);
     for (const path of project.paths) muteStatuses.set(pathKey(path), status);
   }
-  const sections = useMemo(
-    () => projectRailSections(recents, cwd, railOrder, pinnedPaths),
-    [cwd, pinnedPaths, railOrder, recents],
-  );
+  const sections = useMemo(() => {
+    const all = projectRailSections(recents, cwd, railOrder, pinnedPaths);
+    if (!column) return all;
+    // The open project is the card below the list.
+    const other = (item: RecentProject) => !sameProjectPath(item.path, cwd);
+    return {
+      ...all,
+      pinned: all.pinned.filter(other),
+      projects: all.projects.filter(other),
+    };
+  }, [column, cwd, pinnedPaths, railOrder, recents]);
   const groupedProjectSections = useMemo(() => {
     const byGroup = new Map<string, RecentProject[]>(
       projectGroups.map((group) => [group.id, []]),
@@ -380,7 +394,10 @@ export function ProjectRail({
     <nav
       ref={resize.setPaneRef}
       aria-label="Projects"
-      className={`sidebar-glass relative shrink-0 flex-col border-r border-stroke ${visible ? "flex" : "hidden"}`}
+      // In one column the column carries the glass and the edge.
+      className={`relative shrink-0 flex-col ${
+        column ? "" : "sidebar-glass border-r border-stroke "
+      }${visible ? "flex" : "hidden"}`}
     >
       {headerless ? null : (
         <div
@@ -408,6 +425,18 @@ export function ProjectRail({
         />
       ) : (
         <>
+          {column ? (
+            <div className="flex shrink-0 flex-col gap-px px-2 pb-2 pt-0.5">
+              <RailAction
+                label="Search"
+                icon={Search}
+                onClick={onSearch}
+                active={searchActive}
+                shortcut={`${MOD}K`}
+                ariaLabel={`Search (${MOD}K)`}
+              />
+            </div>
+          ) : (
           <div className="flex shrink-0 flex-col gap-px px-2 pb-2 pt-0.5">
             <RailSearch
               label="Search"
@@ -451,6 +480,7 @@ export function ProjectRail({
               ariaLabel="Automations"
             />
           </div>
+          )}
 
           <div
             ref={(el) => {
@@ -481,6 +511,7 @@ export function ProjectRail({
                 groupCustomColors={groupCustomColors}
                 groupLogos={groupLogos}
                 groupMascots={groupMascots}
+                folded={column}
               />
             ) : null}
 
@@ -532,7 +563,9 @@ export function ProjectRail({
               items={groupedProjectSections.ungrouped}
               muteStatuses={muteStatuses}
               emptyLabel={
-                sections.projects.length === 0 && projectGroups.length === 0
+                sections.projects.length === 0 &&
+                projectGroups.length === 0 &&
+                !column
                   ? "No projects yet"
                   : undefined
               }
@@ -552,6 +585,7 @@ export function ProjectRail({
               groupCustomColors={groupCustomColors}
               groupLogos={groupLogos}
               groupMascots={groupMascots}
+              folded={column}
             />
           </div>
           <LiveAgentsPreview
@@ -568,16 +602,18 @@ export function ProjectRail({
             onOpenWhatsNew={onOpenWhatsNew}
             onDismissUpdate={onDismissUpdate}
           />
-          <div className="flex shrink-0 flex-col gap-px p-2">
-            <GithubStarPrompt />
-            <RailAction
-              label="Settings"
-              icon={Settings}
-              onClick={onOpenSettings}
-              shortcut={`${MOD},`}
-              ariaLabel={`Settings (${MOD},)`}
-            />
-          </div>
+          {column ? null : (
+            <div className="flex shrink-0 flex-col gap-px p-2">
+              <GithubStarPrompt />
+              <RailAction
+                label="Settings"
+                icon={Settings}
+                onClick={onOpenSettings}
+                shortcut={`${MOD},`}
+                ariaLabel={`Settings (${MOD},)`}
+              />
+            </div>
+          )}
         </>
       )}
       {visible ? projectMenu.element : null}
@@ -636,6 +672,7 @@ function ProjectSection({
   groupCustomColors,
   groupLogos,
   groupMascots,
+  folded = false,
 }: {
   label: string;
   items: RecentProject[];
@@ -657,6 +694,7 @@ function ProjectSection({
   groupCustomColors: Record<string, string>;
   groupLogos: ReturnType<typeof useTabGroupLogos>;
   groupMascots: Record<string, string>;
+  folded?: boolean;
 }) {
   return (
     <div className="shrink-0 mb-2">
@@ -686,6 +724,7 @@ function ProjectSection({
             groupCustomColors={groupCustomColors}
             groupLogos={groupLogos}
             groupMascots={groupMascots}
+            folded={folded}
           />
         ))}
       </div>
@@ -912,6 +951,7 @@ function ProjectCard({
   groupCustomColors,
   groupLogos,
   groupMascots,
+  folded = false,
 }: {
   item: RecentProject;
   muteStatus?: string;
@@ -929,6 +969,8 @@ function ProjectCard({
   groupCustomColors: Record<string, string>;
   groupLogos: ReturnType<typeof useTabGroupLogos>;
   groupMascots: Record<string, string>;
+  /** Layout B: another project, shown as a folded card. */
+  folded?: boolean;
 }) {
   const fallbackName = basename(item.path);
   const key = projectKey(item.path);
@@ -978,7 +1020,9 @@ function ProjectCard({
     <div
       ref={(el) => sortable.setItemRef(item.path, el)}
       data-selected={selected || undefined}
-      className={`reorder-item project-reorder-item group relative flex touch-none items-stretch rounded-md px-2 h-8 ${
+      className={`reorder-item project-reorder-item group relative flex touch-none items-stretch rounded-md px-2 ${
+        folded ? "h-9 border border-stroke" : "h-8"
+      } ${
         selected ? "bg-selection-strong text-content" : "opacity-65"
       } cursor-default`}
       onPointerDown={(event) => {
@@ -1083,6 +1127,13 @@ function ProjectCard({
               aria-hidden="true"
             />
           </span>
+        ) : null}
+        {folded ? (
+          <ChevronRight
+            aria-hidden
+            className="size-3.5 shrink-0 text-content/45 group-hover:hidden group-has-[button:focus-visible]:hidden"
+            strokeWidth={1.75}
+          />
         ) : null}
       </button>
       <button
@@ -1265,5 +1316,97 @@ function AddProjectButton({ onOpenFolder }: { onOpenFolder: () => void }) {
         </Popover>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Layout B's bottom bar: the rail's Inbox, Notes, Automations and Settings
+ * actions, four across under the open project's card.
+ */
+export function RailBottomBar({
+  projectPaths,
+  inboxUnseen = false,
+  onOpenInbox,
+  inboxActive = false,
+  notesEnabled = true,
+  onOpenNotes,
+  notesActive = false,
+  onOpenAutomations,
+  automationsActive = false,
+  onOpenSettings,
+  onOpenNotificationSettings,
+}: {
+  projectPaths: string[];
+  inboxUnseen?: boolean;
+  onOpenInbox?: () => void;
+  inboxActive?: boolean;
+  notesEnabled?: boolean;
+  onOpenNotes?: () => void;
+  notesActive?: boolean;
+  onOpenAutomations?: () => void;
+  automationsActive?: boolean;
+  onOpenSettings?: () => void;
+  onOpenNotificationSettings?: (projectPath?: string) => void;
+}) {
+  const [inboxMenu, setInboxMenu] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+  const trigger = useRef<HTMLElement | null>(null);
+  return (
+    <div className="flex shrink-0 flex-col gap-px p-2 pt-1">
+      <GithubStarPrompt />
+      <div role="group" aria-label="App views" className="flex gap-px">
+        <RailAction
+          stacked
+          label="Inbox"
+          icon={Inbox}
+          onClick={onOpenInbox}
+          onOpenContextMenu={(x, y) => {
+            trigger.current =
+              document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+            setInboxMenu({ x, y });
+          }}
+          active={inboxActive}
+          dot={inboxUnseen}
+          ariaLabel={inboxUnseen ? "Inbox, new items" : "Inbox"}
+        />
+        {notesEnabled ? (
+          <RailAction
+            stacked
+            label="Notes"
+            icon={File}
+            onClick={onOpenNotes}
+            active={notesActive}
+          />
+        ) : null}
+        <RailAction
+          stacked
+          label="Automations"
+          icon={Zap}
+          onClick={onOpenAutomations}
+          active={automationsActive}
+        />
+        <RailAction
+          stacked
+          label="Settings"
+          icon={Settings}
+          onClick={onOpenSettings}
+          ariaLabel={`Settings (${MOD},)`}
+        />
+      </div>
+      {inboxMenu ? (
+        <InboxNotificationMenu
+          {...inboxMenu}
+          projectPaths={projectPaths}
+          onOpenSettings={onOpenNotificationSettings}
+          onClose={() => {
+            setInboxMenu(null);
+            trigger.current?.focus();
+          }}
+        />
+      ) : null}
+    </div>
   );
 }

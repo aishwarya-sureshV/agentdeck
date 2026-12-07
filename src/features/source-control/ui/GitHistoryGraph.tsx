@@ -441,7 +441,8 @@ function RefPill({ refInfo }: { refInfo: GraphRef }) {
   );
 }
 
-function useGitHistory(cwd: string, enabled: boolean) {
+/** Recent commits for the graph and the Changes tab's Commits list. */
+export function useGitHistory(cwd: string, enabled: boolean) {
   const [commits, setCommits] = useState<GitHistoryCommit[]>(
     () => historyByCwd.get(cwd) ?? [],
   );

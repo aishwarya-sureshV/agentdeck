@@ -10,6 +10,8 @@ type Props = {
   dot?: boolean;
   shortcut?: string;
   ariaLabel?: string;
+  /** Icon over a small label, for the sidebar's bottom bar. */
+  stacked?: boolean;
 };
 
 export function RailAction({
@@ -22,6 +24,7 @@ export function RailAction({
   dot = false,
   shortcut,
   ariaLabel,
+  stacked = false,
 }: Props) {
   return (
     <button
@@ -55,7 +58,11 @@ export function RailAction({
       }
       disabled={!onClick}
       aria-label={ariaLabel ?? label}
-      className={`relative flex w-full items-center gap-2 rounded-md px-2 h-8  text-left ${
+      className={`relative flex items-center rounded-md ${
+        stacked
+          ? "h-11 min-w-0 flex-auto flex-col justify-center gap-1 px-1"
+          : "h-8 w-full gap-2 px-2 text-left"
+      } ${
         active
           ? "bg-selection text-content"
           : "text-content/50 hover:bg-content/10 hover:text-content"
@@ -73,6 +80,20 @@ export function RailAction({
         className={`size-4 shrink-0 opacity-70 ${badge != null ? "ml-4" : ""}`}
         strokeWidth={1.75}
       />
+      {stacked ? (
+        <>
+          <span className="max-w-full truncate text-[11px] font-medium leading-none">
+            {label}
+          </span>
+          {dot ? (
+            <span
+              aria-hidden
+              className="absolute left-1/2 top-1.5 ml-1.5 size-2 rounded-full bg-accent"
+            />
+          ) : null}
+        </>
+      ) : (
+      <>
       <span className="min-w-0 flex-1 truncate text-sm font-medium leading-tight">
         {label}
       </span>
@@ -83,6 +104,8 @@ export function RailAction({
           {shortcut}
         </span>
       ) : null}
+      </>
+      )}
     </button>
   );
 }

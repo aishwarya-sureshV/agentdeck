@@ -1,3 +1,4 @@
+import { formatInteger } from "../../../shared/lib/numbers";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -85,7 +86,10 @@ import { isRemoteProjectPath } from "../../projects/model/recents";
 
 const GIT_POLL_MS = 2000;
 
-function confirmNative(message: string, okLabel?: string): Promise<boolean> {
+export function confirmNative(
+  message: string,
+  okLabel?: string,
+): Promise<boolean> {
   return ask(message, {
     title: "MonoCode",
     kind: "warning",
@@ -116,6 +120,8 @@ type Props = {
   onOpenFile: (path: string, kind: GitFileDiffKind, pin?: boolean) => void;
   onOpenAllChanges: (kind: GitFileDiffKind) => void;
   onOpenCommit: (commit: GitHistoryCommit, pin?: boolean) => void;
+  /** Lists shown under the changed files, scrolling with them (layout B). */
+  historyLists?: ReactNode;
 };
 
 export function GitChangesPanel({
@@ -130,6 +136,7 @@ export function GitChangesPanel({
   onOpenFile,
   onOpenAllChanges,
   onOpenCommit,
+  historyLists,
 }: Props) {
   const { index, reload } = useDiffIndex(cwd, enabled);
   useEffect(() => {
@@ -290,6 +297,7 @@ export function GitChangesPanel({
         setBusy={setBusy}
         onOpenFile={onOpenFile}
         onOpenAllChanges={onOpenAllChanges}
+        extra={historyLists}
         onMutated={(paths) => {
           reload();
           notifyGitChanged();
@@ -352,6 +360,7 @@ function ChangedFiles({
   onOpenFile,
   onOpenAllChanges,
   onMutated,
+  extra,
 }: {
   cwd: string;
   textHarness?: HarnessId;
@@ -366,6 +375,7 @@ function ChangedFiles({
   onOpenFile: (path: string, kind: GitFileDiffKind, pin?: boolean) => void;
   onOpenAllChanges: (kind: GitFileDiffKind) => void;
   onMutated: (paths?: string[]) => void;
+  extra?: ReactNode;
 }) {
   const lockOverscroll = useLockOverscroll<HTMLDivElement>();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -946,6 +956,7 @@ function ChangedFiles({
             ) : null}
           </>
         )}
+        {extra}
       </div>
     </aside>
   );
@@ -1165,11 +1176,13 @@ export function FileSection({
   children,
 }: {
   title: string;
-  count: number;
+  /** Omitted for lists that page, such as Commits. */
+  count?: number;
   open: boolean;
   onToggle: () => void;
-  view: ChangesView;
-  onToggleView: () => void;
+  /** Lists of files offer list and tree views. */
+  view?: ChangesView;
+  onToggleView?: () => void;
   headerActions: { title: string; icon: ReactNode; onClick: () => void }[];
   children: ReactNode;
 }) {
@@ -1178,6 +1191,7 @@ export function FileSection({
       <div className="flex h-7 items-center gap-1 px-1.5">
         <button
           type="button"
+          aria-expanded={open}
           onClick={onToggle}
           className="flex min-w-0 flex-1 items-center gap-1 text-left"
         >
@@ -1195,20 +1209,24 @@ export function FileSection({
           <span className="min-w-0 truncate text-[10px] font-semibold tracking-[0.04em] text-content/55 uppercase">
             {title}
           </span>
-          <span className="ml-1 grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-accent/80 px-1 text-[8px] text-white">
-            {count}
-          </span>
+          {count != null ? (
+            <span className="ml-1 grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-accent/80 px-1 text-[8px] text-white">
+              {count}
+            </span>
+          ) : null}
         </button>
-        <IconAction
-          title={view === "tree" ? "View as List" : "View as Tree"}
-          onClick={onToggleView}
-        >
-          {view === "tree" ? (
-            <ListBullet className="size-3.5" strokeWidth={1.75} />
-          ) : (
-            <FolderTree className="size-3.5" strokeWidth={1.75} />
-          )}
-        </IconAction>
+        {onToggleView ? (
+          <IconAction
+            title={view === "tree" ? "View as List" : "View as Tree"}
+            onClick={onToggleView}
+          >
+            {view === "tree" ? (
+              <ListBullet className="size-3.5" strokeWidth={1.75} />
+            ) : (
+              <FolderTree className="size-3.5" strokeWidth={1.75} />
+            )}
+          </IconAction>
+        ) : null}
         {headerActions.map((action) => (
           <IconAction
             key={action.title}
@@ -1264,6 +1282,8 @@ type ChangeRowProps = {
     action: "stage" | "unstage" | "discard",
   ) => void;
   onFolderAction: (relative: string, action: "stage" | "unstage") => void;
+  /** A commit's files: no stage or discard actions; rows show +/−. */
+  readOnly?: boolean;
 };
 
 export function ChangeList({ files, view, ...rest }: ChangeRowProps) {
@@ -1280,6 +1300,7 @@ export function ChangeList({ files, view, ...rest }: ChangeRowProps) {
           active={isActive(file, rest.selected, rest.selectedKind, rest.kind)}
           busy={rest.busy !== null}
           kind={rest.kind}
+          readOnly={rest.readOnly}
           onOpenFile={rest.onOpenFile}
           onAction={rest.onAction}
         />
@@ -1298,6 +1319,7 @@ function ChangeDirChildren({
   onOpenFile,
   onAction,
   onFolderAction,
+  readOnly,
 }: Omit<ChangeRowProps, "files" | "view"> & {
   dir: ChangeDir;
   depth: number;
@@ -1316,6 +1338,7 @@ function ChangeDirChildren({
           onOpenFile={onOpenFile}
           onAction={onAction}
           onFolderAction={onFolderAction}
+          readOnly={readOnly}
         />
       ))}
       {dir.files.map((file) => (
@@ -1326,6 +1349,7 @@ function ChangeDirChildren({
           busy={busy !== null}
           kind={kind}
           depth={depth}
+          readOnly={readOnly}
           onOpenFile={onOpenFile}
           onAction={onAction}
         />
@@ -1375,7 +1399,11 @@ function ChangeDirRow({
             {dir.name}
           </span>
         </button>
-        <div className="hidden shrink-0 items-center group-focus-within:flex group-hover:flex">
+        <div
+          className={`hidden shrink-0 items-center ${
+            rest.readOnly ? "" : "group-focus-within:flex group-hover:flex"
+          }`}
+        >
           <IconAction
             title={`${kind === "staged" ? "Unstage" : "Stage"} Changes in ${dir.path}`}
             disabled={rest.busy !== null}
@@ -1477,6 +1505,7 @@ function ChangeRow({
   busy,
   kind,
   depth,
+  readOnly = false,
   onOpenFile,
   onAction,
 }: {
@@ -1484,6 +1513,7 @@ function ChangeRow({
   active: boolean;
   busy: boolean;
   kind: GitFileDiffKind;
+  readOnly?: boolean;
   /** Set in tree view: nesting level, and the folder path moves to the tree. */
   depth?: number;
   onOpenFile: (path: string, kind: GitFileDiffKind, pin?: boolean) => void;
@@ -1528,9 +1558,19 @@ function ChangeRow({
             ) : null}
           </span>
         </button>
+        {readOnly && (file.additions > 0 || file.deletions > 0) ? (
+          <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold tabular-nums">
+            <span className="text-diff-add-fg">+{formatInteger(file.additions)}</span>
+            <span className="text-diff-del-fg">−{formatInteger(file.deletions)}</span>
+          </span>
+        ) : null}
         <div
           className={` shrink-0 items-center ${
-            active ? "flex" : "hidden group-focus-within:flex group-hover:flex"
+            readOnly
+              ? "hidden"
+              : active
+                ? "flex"
+                : "hidden group-focus-within:flex group-hover:flex"
           }`}
         >
           {kind === "unstaged" ? (

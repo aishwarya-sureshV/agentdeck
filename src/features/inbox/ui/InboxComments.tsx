@@ -837,7 +837,7 @@ function InboxCommentPerson({
   );
 }
 
-function InboxAvatar({ name, avatarUrl }: { name: string; avatarUrl: string }) {
+export function InboxAvatar({ name, avatarUrl }: { name: string; avatarUrl: string }) {
   const [failed, setFailed] = useState(!avatarUrl);
   const initial = name.trim().charAt(0).toUpperCase() || "?";
 

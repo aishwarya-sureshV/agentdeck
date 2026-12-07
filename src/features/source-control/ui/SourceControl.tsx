@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { HarnessId } from "../../sessions/model/session";
 import type { GitFileDiffKind, GitHistoryCommit } from "../../../platform/tauri/fs";
 import { GitChangesPanel } from "./GitChangesPanel";
@@ -14,6 +15,7 @@ type Props = {
   onOpenFile: (path: string, kind: GitFileDiffKind) => void;
   onOpenAllChanges: (kind: GitFileDiffKind) => void;
   onOpenCommit: (commit: GitHistoryCommit) => void;
+  historyLists?: ReactNode;
 };
 
 export function SourceControl({
@@ -28,6 +30,7 @@ export function SourceControl({
   onOpenFile,
   onOpenAllChanges,
   onOpenCommit,
+  historyLists,
 }: Props) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -44,6 +47,7 @@ export function SourceControl({
         onOpenFile={onOpenFile}
         onOpenAllChanges={onOpenAllChanges}
         onOpenCommit={onOpenCommit}
+        historyLists={historyLists}
       />
     </div>
   );

@@ -759,8 +759,10 @@ import { inboxAskKey, inboxAskPrompt } from "../features/inbox/model/inboxAsk";
 import {
   githubWorkItemThread,
   inboxComposerCard,
+  inboxItemKey,
   type InboxItem,
 } from "../features/inbox/model/githubTasks";
+import { markInboxItemSeen } from "../features/inbox/model/inboxSeen";
 import {
   linkedWorkItemFromAutomationEvent,
   linkedWorkItemFromInboxItem,
@@ -1299,6 +1301,9 @@ function Workspace({
   const [searchViewOpen, setSearchViewOpen] = useState(false);
   const [searchViewFocusToken, setSearchViewFocusToken] = useState(0);
   const [inboxViewOpen, setInboxViewOpen] = useState(false);
+  // A pull request opened from the sidebar's Changes tab: the Inbox shows only
+  // its detail, without the list.
+  const [inboxFocusItem, setInboxFocusItem] = useState<InboxItem | null>(null);
   const [linkedWorkItemPanels, setLinkedWorkItemPanels] = useState<
     ReadonlyMap<string, LinkedWorkItemPanelState>
   >(() => new Map());
@@ -4603,6 +4608,9 @@ function Workspace({
                   sha: commit.sha,
                   shortSha: commit.shortSha,
                   subject: commit.subject,
+                  author: commit.author,
+                  timestamp: commit.timestamp,
+                  parents: commit.parents,
                 },
                 sidebarCwdRef.current,
                 pin,
@@ -12247,6 +12255,7 @@ function Workspace({
 
   const onOpenInbox = useCallback(() => {
     workspaceNavigation.cancel();
+    setInboxFocusItem(null);
     startTransition(() => {
       closeMonoView();
       rememberAppView("inbox");
@@ -12258,6 +12267,15 @@ function Workspace({
       setInboxViewOpen(true);
     });
   }, []);
+
+  const onOpenPullRequest = useCallback(
+    (item: InboxItem) => {
+      markInboxItemSeen({ key: inboxItemKey(item), updatedAt: item.updatedAt });
+      onOpenInbox();
+      setInboxFocusItem(item);
+    },
+    [onOpenInbox],
+  );
 
   const onOpenLinkedWorkItem = useCallback(
     (item: LinkedWorkItem, sessionId: string) => {
@@ -14124,6 +14142,10 @@ function Workspace({
       onOpenDiff={onOpenWorkingTreeDiff}
       onOpenAllChanges={onOpenAllChanges}
       onOpenCommit={onOpenCommit}
+      onOpenPullRequest={onOpenPullRequest}
+      selectedPullRequestKey={
+        inboxViewOpen && inboxFocusItem ? inboxItemKey(inboxFocusItem) : null
+      }
       selectedDiffPath={
         activeTab ? selectedChangePath(activeTab, gitCwd) : undefined
       }
@@ -14637,6 +14659,7 @@ function Workspace({
                         onRepairChecks={onRepairChecks}
                         onOpenSession={onOpenInboxSession}
                         onOpenIntegrations={onOpenInboxIntegrations}
+                        focusItem={inboxFocusItem}
                       />
                     </AppViewSurface>
                   ) : null}
