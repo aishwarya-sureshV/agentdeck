@@ -954,6 +954,84 @@ pub async fn git_history(cwd: String, limit: Option<u32>) -> Result<GitHistory, 
         .map_err(|e| e.to_string())?
 }
 
+#[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitCommitStat {
+    pub sha: String,
+    pub additions: u64,
+    pub deletions: u64,
+}
+
+/// Lines added and removed by each commit (first parent), for commit lists.
+/// Merges report nothing, as `git log --shortstat` does.
+#[tauri::command]
+pub async fn git_commit_stats(cwd: String, shas: Vec<String>) -> Result<Vec<GitCommitStat>, String> {
+    crate::background_work::read(move || Ok(git_commit_stats_for(&expand_home(&cwd), &shas)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Every remote's URL, `origin` first; empty outside a repository.
+#[tauri::command]
+pub async fn git_remote_urls(cwd: String) -> Result<Vec<String>, String> {
+    crate::background_work::read(move || Ok(git_remote_urls_for(&expand_home(&cwd))))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn git_commit_stats_for(root: &Path, shas: &[String]) -> Vec<GitCommitStat> {
+    let shas: Vec<&str> = shas
+        .iter()
+        .map(|sha| sha.trim())
+        .filter(|sha| !sha.is_empty() && sha.chars().all(|c| c.is_ascii_hexdigit()))
+        .take(GIT_HISTORY_MAX as usize)
+        .collect();
+    if shas.is_empty() || !git_is_work_tree(root) {
+        return Vec::new();
+    }
+    let mut args = vec!["log", "--no-walk=unsorted", "--format=%x1e%H", "--shortstat"];
+    args.extend(shas);
+    parse_git_commit_stats(&git_run(root, &args).unwrap_or_default())
+}
+
+fn parse_git_commit_stats(text: &str) -> Vec<GitCommitStat> {
+    text.split('\u{1e}')
+        .filter_map(|record| {
+            let mut lines = record.lines().map(str::trim).filter(|l| !l.is_empty());
+            let sha = lines.next()?.to_string();
+            let mut stat = GitCommitStat {
+                sha,
+                ..GitCommitStat::default()
+            };
+            for line in lines {
+                for part in line.split(',') {
+                    let part = part.trim();
+                    let count = part
+                        .split_whitespace()
+                        .next()
+                        .and_then(|n| n.parse::<u64>().ok())
+                        .unwrap_or(0);
+                    if part.contains("insertion") {
+                        stat.additions = count;
+                    } else if part.contains("deletion") {
+                        stat.deletions = count;
+                    }
+                }
+            }
+            Some(stat)
+        })
+        .collect()
+}
+
+fn git_remote_urls_for(root: &Path) -> Vec<String> {
+    let mut names = git_remote_names(root);
+    names.sort_by_key(|name| name != "origin");
+    names
+        .iter()
+        .filter_map(|name| git_stdout(root, &["remote", "get-url", name]))
+        .collect()
+}
+
 /// Files changed in one commit (first parent / root).
 #[tauri::command]
 pub async fn git_commit_files(cwd: String, sha: String) -> Result<Vec<GitChangedFile>, String> {
@@ -1134,6 +1212,39 @@ pub async fn git_push(cwd: String) -> Result<(), String> {
 pub async fn git_pull(cwd: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         git_checked(&expand_home(&cwd), &["pull", "--ff-only"])
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn valid_commit_sha(sha: &str) -> Result<&str, String> {
+    let sha = sha.trim();
+    if sha.len() >= 4 && sha.len() <= 64 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
+        Ok(sha)
+    } else {
+        Err("Not a commit hash".into())
+    }
+}
+
+/// A commit's full message, for the commit view's Summary.
+#[tauri::command]
+pub async fn git_commit_message(cwd: String, sha: String) -> Result<String, String> {
+    crate::background_work::read(move || {
+        let sha = valid_commit_sha(&sha)?;
+        git_run(&expand_home(&cwd), &["show", "-s", "--format=%B", sha])
+            .map(|text| text.trim_end().to_string())
+            .ok_or_else(|| "Couldn't read the commit".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Adds a commit that undoes `sha` on the current branch.
+#[tauri::command]
+pub async fn git_revert_commit(cwd: String, sha: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let sha = valid_commit_sha(&sha)?.to_string();
+        git_checked(&expand_home(&cwd), &["revert", "--no-edit", &sha])
     })
     .await
     .map_err(|e| e.to_string())?
@@ -7864,6 +7975,51 @@ mod tests {
             .refs
             .iter()
             .any(|r| r.kind == "local" && r.name == "main"));
+    }
+
+    #[test]
+    fn git_commit_stats_counts_lines_per_commit_and_rejects_bad_shas() {
+        let dir = tmp("git-commit-stats");
+        if !init_git_commit(&dir.0, &[("a.txt", "alpha\n")]) {
+            return;
+        }
+        std::fs::write(dir.0.join("a.txt"), "beta\ngamma\n").unwrap();
+        assert!(git(&dir.0, &["add", "."]));
+        assert!(git(&dir.0, &["commit", "-m", "second"]));
+        let history = git_history_for(&dir.0, Some(10)).unwrap();
+        let shas: Vec<String> = history.commits.iter().map(|c| c.sha.clone()).collect();
+        let stats = git_commit_stats_for(&dir.0, &shas);
+        assert_eq!(stats.len(), 2);
+        assert_eq!(stats[0].sha, shas[0]);
+        assert_eq!((stats[0].additions, stats[0].deletions), (2, 1));
+        assert_eq!((stats[1].additions, stats[1].deletions), (1, 0));
+        assert!(git_commit_stats_for(&dir.0, &["--all".into(), "HEAD;rm".into()]).is_empty());
+        assert!(git_remote_urls_for(&dir.0).is_empty());
+        assert!(git(&dir.0, &["remote", "add", "upstream", "https://example.com/u.git"]));
+        assert!(git(&dir.0, &["remote", "add", "origin", "git@bitbucket.org:team/repo.git"]));
+        assert_eq!(
+            git_remote_urls_for(&dir.0),
+            vec!["git@bitbucket.org:team/repo.git".to_string(), "https://example.com/u.git".to_string()]
+        );
+    }
+
+    #[test]
+    fn valid_commit_sha_rejects_options_and_refs() {
+        assert!(valid_commit_sha("abc1234").is_ok());
+        assert!(valid_commit_sha("--hard").is_err());
+        assert!(valid_commit_sha("HEAD").is_err());
+        assert!(valid_commit_sha("ab").is_err());
+    }
+
+    #[test]
+    fn git_commit_stats_parse_shortstat_and_merges() {
+        let text = "\u{1e}aaa\n\n 3 files changed, 10 insertions(+), 2 deletions(-)\n\u{1e}bbb\n\n 1 file changed, 1 deletion(-)\n\u{1e}ccc\n";
+        let stats = parse_git_commit_stats(text);
+        assert_eq!(stats.len(), 3);
+        assert_eq!((stats[0].additions, stats[0].deletions), (10, 2));
+        assert_eq!((stats[1].additions, stats[1].deletions), (0, 1));
+        assert_eq!(stats[2].sha, "ccc");
+        assert_eq!((stats[2].additions, stats[2].deletions), (0, 0));
     }
 
     #[test]

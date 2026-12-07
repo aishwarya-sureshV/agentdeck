@@ -290,6 +290,35 @@ export function gitHistory(cwd: string, limit = 200): Promise<GitHistory> {
   return invoke<GitHistory>("git_history", { cwd, limit });
 }
 
+export type GitCommitStat = {
+  sha: string;
+  additions: number;
+  deletions: number;
+};
+
+/** Lines each commit added and removed; merges report nothing. */
+export function gitCommitStats(
+  cwd: string,
+  shas: string[],
+): Promise<GitCommitStat[]> {
+  return invoke<GitCommitStat[]>("git_commit_stats", { cwd, shas });
+}
+
+/** A commit's full message. */
+export function gitCommitMessage(cwd: string, sha: string): Promise<string> {
+  return invoke<string>("git_commit_message", { cwd, sha });
+}
+
+/** Adds a commit that undoes `sha` on the current branch. */
+export function gitRevertCommit(cwd: string, sha: string): Promise<void> {
+  return invoke<void>("git_revert_commit", { cwd, sha });
+}
+
+/** Every remote's URL, `origin` first. */
+export function gitRemoteUrls(cwd: string): Promise<string[]> {
+  return invoke<string[]>("git_remote_urls", { cwd });
+}
+
 export function gitCommitFiles(
   cwd: string,
   sha: string,
