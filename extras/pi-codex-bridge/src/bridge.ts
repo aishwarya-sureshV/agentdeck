@@ -23,6 +23,7 @@ export type ItemTrack = {
   output: string;
   completed: boolean;
   streamedText: boolean;
+  shown?: boolean;
   listeners: Set<() => void>;
 };
 
@@ -128,6 +129,14 @@ function initialState() { return {
   startError: undefined as string | undefined,
   onRequestResolved: ((_id: unknown) => {}) as (id: unknown) => void,
 }; }
+
+/** A Codex background terminal: a command still running after its turn ended (unified exec). */
+export const isBackground = (t: ItemTrack) => t.item?.type === "commandExecution" && t.item.processId != null && !t.completed;
+
+/** Forget the last turn's items, keeping background terminals: their output and exit arrive later. */
+function clearItems() {
+  for (const [id, t] of state.items) if (!isBackground(t)) state.items.delete(id);
+}
 
 export function track(id: string): ItemTrack {
   let t = state.items.get(id);
@@ -241,7 +250,7 @@ async function startTurn(model: Model<any>, context: TranscriptContext, options?
   state.threadId = threadId;
   const turn = newTurn(threadId);
   state.active = turn;
-  state.items.clear();
+  clearItems();
   if (state.pendingReview) {
     const target = state.pendingReview;
     state.pendingReview = undefined;
@@ -309,8 +318,22 @@ export function onNotification(pi: ExtensionAPI, method: string, p: any) {
         turn.queue.push({ k: "text", id: item.id, delta: item.text });
         if (state.planMode) state.planProposed = true;
       }
+      // A web search starts with an empty query; show its row once Codex knows what it searched.
+      if (item.type === "webSearch" && !t.shown && turn) {
+        t.shown = true;
+        turn.queue.push({ k: "tool", id: item.id });
+      }
+    } else if (item.type === "webSearch" && !item.query) {
+      // row comes on completion
     } else if (!INLINE_ITEMS.has(item.type) && turn) {
+      t.shown = true;
       turn.queue.push({ k: "tool", id: item.id });
+    }
+    // Tell other extensions (open-tui folds tool rows) that Codex has started its final answer.
+    if (method === "item/started" && item.type === "agentMessage" && item.phase === "final_answer") {
+      try {
+        pi.events.emit("codex:final-answer", { threadId: p.threadId, turnId: p.turnId });
+      } catch {}
     }
     touch(t);
     for (const l of state.itemListeners) l(item.id);
@@ -356,7 +379,7 @@ export function onNotification(pi: ExtensionAPI, method: string, p: any) {
         state.lastTurn.set(p.threadId, p.turn.id);
         state.active = t;
         state.spontaneous = t;
-        state.items.clear();
+        clearItems();
         state.onSpontaneousTurn();
       }
       return;
@@ -477,6 +500,10 @@ function emptyMessage(model: Model<any>): AssistantMessage {
  * pi then "runs" that tool (which just waits for Codex to finish the item) and calls back here,
  * and the stream carries on with the same Codex turn.
  */
+const FRAME_MS = 16;
+const PACE_FRAMES = 6;
+const PACE_MIN_CHARS = 2;
+
 export function streamCodex(model: Model<any>, context: TranscriptContext, options?: SimpleStreamOptions): AssistantMessageEventStream {
   const s = createAssistantMessageEventStream();
   const out = emptyMessage(model);
@@ -501,8 +528,37 @@ export function streamCodex(model: Model<any>, context: TranscriptContext, optio
         else s.push({ type: "thinking_end", contentIndex: open.index, content: b.thinking, partial: out });
         open = undefined;
       };
+      // Codex sends its answer in tiny uneven bursts; release text on a steady frame tick instead, so it
+      // scrolls smoothly. Each frame lets out a share of the backlog (~100ms to drain), and anything that
+      // isn't text (a tool, the end) flushes it at once, so nothing waits.
+      let backlog = "";
+      let nextEv: Promise<Ev> | undefined;
+      const emitText = (delta: string) => {
+        const b: any = out.content[open!.index];
+        b.text += delta;
+        s.push({ type: "text_delta", contentIndex: open!.index, delta, partial: out });
+      };
+      const flush = () => {
+        if (backlog && open?.kind === "text") emitText(backlog);
+        backlog = "";
+      };
       for (;;) {
-        const ev = await turn.queue.next(options?.signal);
+        nextEv ??= turn.queue.next(options?.signal);
+        const ev = backlog ? await Promise.race([nextEv, new Promise<undefined>((r) => setTimeout(r, FRAME_MS))]) : await nextEv;
+        if (!ev) {
+          const n = Math.min(backlog.length, Math.max(PACE_MIN_CHARS, Math.ceil(backlog.length / PACE_FRAMES)));
+          // never split a surrogate pair
+          const cut = n < backlog.length && /[\uD800-\uDBFF]/.test(backlog[n - 1]) ? n + 1 : n;
+          emitText(backlog.slice(0, cut));
+          backlog = backlog.slice(cut);
+          continue;
+        }
+        nextEv = undefined;
+        if (ev.k === "text" && open?.kind === "text" && open.id === ev.id) {
+          backlog += ev.delta;
+          continue;
+        }
+        flush();
         if (ev.k === "text" || ev.k === "think") {
           const kind = ev.k === "text" ? "text" : "thinking";
           if (!open || open.kind !== kind || open.id !== ev.id) {
@@ -511,10 +567,13 @@ export function streamCodex(model: Model<any>, context: TranscriptContext, optio
             open = { kind, id: ev.id, index: out.content.length - 1 };
             s.push({ type: kind === "text" ? "text_start" : "thinking_start", contentIndex: open.index, partial: out });
           }
+          if (kind === "text") {
+            backlog += ev.delta;
+            continue;
+          }
           const b: any = out.content[open.index];
-          if (kind === "text") b.text += ev.delta;
-          else b.thinking += ev.delta;
-          s.push({ type: kind === "text" ? "text_delta" : "thinking_delta", contentIndex: open.index, delta: ev.delta, partial: out });
+          b.thinking += ev.delta;
+          s.push({ type: "thinking_delta", contentIndex: open.index, delta: ev.delta, partial: out });
           continue;
         }
         close();

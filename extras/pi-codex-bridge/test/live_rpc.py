@@ -215,6 +215,7 @@ try:
     answers.append(("·", pick("Rename")))
     answers.append(("New name", lambda ev: {"value": "bridge-test-renamed"}))
     prompt("/threads", 60)
+    pump(lambda e: e.get("method") == "notify" and "renamed" in str(e.get("message", "")).lower(), 30)
     check("/threads rename → thread/name/set", "thread/name/set" in log_methods())
 
     # 12. /revert the last turn.

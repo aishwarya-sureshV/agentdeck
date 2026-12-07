@@ -75,7 +75,8 @@ export function displayArgs(item: any): Record<string, string> {
     case "exitedReviewMode":
       return { task: item.review ?? "" };
     default:
-      return {};
+      // unknown or new item types: show the type, never the raw ids
+      return { command: String(item.type ?? "item") };
   }
 }
 

@@ -1,0 +1,307 @@
+--- a/extensions/open-tui/tool-view.ts	2026-12-07 20:51:04
++++ b/extensions/open-tui/tool-view.ts	2026-12-07 20:51:04
+@@ -6,6 +6,8 @@
+ import type { IconGlyphs } from "./icons.ts";
+ import { codeLines, prepareToolPreview } from "./tool-preview.ts";
+ import { sanitizeStatus, stripAnsi } from "./utils.ts";
++// AgentDeck: fold tool runs after a turn, click rows to expand them
++import { gate, registerFolding, rowExpanded, trackRow } from "./folding.ts";
+ 
+ 
+ type RenderCall = NonNullable<ToolRenderers["renderCall"]>;
+@@ -27,6 +29,11 @@
+ 	tool_search: "Tool Search",
+ };
+ const LIVE_TAIL_LINES = 3;
++// AgentDeck: readable names for the Codex bridge's tools (extras/pi-codex-bridge)
++const EXTRA_LABELS: Record<string, string> = {
++	shell: "Shell", apply_patch: "Update", mcp: "MCP", tool: "Tool", web_search: "Web Search", view_image: "View Image",
++	image_gen: "Image", agents: "Agents", review: "Review", compact: "Compact", codex_item: "Codex",
++};
+ /** Arguments that best identify a call to a tool this view knows nothing else about. */
+ const GENERIC_DETAIL_KEYS = ["command", "query", "sql", "pattern", "prompt", "task", "url", "path", "file_path"];
+ const GENERIC_DETAIL_ARGS = 3;
+@@ -490,7 +497,7 @@
+ }
+ 
+ function nativeContext(context: RenderContext, row: RowState, lastComponent: Component | undefined): RenderContext {
+-	return { ...context, state: row.nativeState, lastComponent };
++	return { ...context, expanded: rowExpanded(context.toolCallId, context.expanded), state: row.nativeState, lastComponent };
+ }
+ 
+ function statusBg(theme: Theme, context: RenderContext): (text: string) => string {
+@@ -535,7 +542,7 @@
+ 	generic = false,
+ 	summarizeExtension = summarizeGeneric,
+ ): ToolRenderers {
+-	const label = Object.hasOwn(TOOL_LABELS, toolName) ? TOOL_LABELS[toolName]! : sanitizeStatus(toolName);
++	const label = Object.hasOwn(TOOL_LABELS, toolName) ? TOOL_LABELS[toolName]! : EXTRA_LABELS[toolName] ?? sanitizeStatus(toolName);
+ 	const isShell = !generic && (toolName === "bash" || toolName === "powershell");
+ 	const isCodemode = !generic && toolName === "codemode";
+ 	const isToolSearch = !generic && toolName === "tool_search";
+@@ -546,7 +553,8 @@
+ 	const renderNativeResult: RenderResult | undefined = native?.renderResult
+ 		?? (lazyNative ? (result, _options, theme, context) => genericResult(result, theme, context) : undefined);
+ 	// Expanded rows hand off to Pi's own card so nothing is hidden.
+-	const showNative = (context: RenderContext) => context.expanded;
++	// AgentDeck: a click on the row flips it relative to the global ctrl+o state
++	const showNative = (context: RenderContext) => rowExpanded(context.toolCallId, context.expanded);
+ 	// A generic row that was expanded skips hidden progress but still sees the call finish, for a renderer's own timers.
+ 	const feedCollapsedNative = (row: RowState, isPartial: boolean, isError: boolean) =>
+ 		row.nativeCall !== undefined && (!isPartial || isError);
+@@ -554,15 +562,17 @@
+ 	return {
+ 		renderShell: "self",
+ 		renderCall(args, theme, context) {
++			trackRow(context.toolCallId, context.invalidate);
++			return gate(context.toolCallId, "call", ((): Component => {
+ 			const row = rowState(context);
+ 			// Keep native timers/edit state current; write rebuilds its full highlight cache only on expansion.
+-			if (context.expanded || (lazyNative ? feedCollapsedNative(row, context.isPartial, context.isError) : toolName !== "write")) {
++			if (showNative(context) || (lazyNative ? feedCollapsedNative(row, context.isPartial, context.isError) : toolName !== "write")) {
+ 				row.nativeCall = renderNativeCall?.(args, theme, nativeContext(context, row, row.nativeCall));
+ 			}
+ 			if (context.executionStarted) row.startedAt ??= Date.now();
+ 			const live = context.executionStarted && context.isPartial && !context.isError;
+ 			// Actual execution events exclude history rebuilding and HTML export's partial call context.
+-			if (live && !context.expanded && running?.has(context.toolCallId)) {
++			if (live && !showNative(context) && running?.has(context.toolCallId)) {
+ 				running.set(context.toolCallId, row);
+ 				if (!row.pulse) {
+ 					row.pulseBright = true;
+@@ -607,15 +617,17 @@
+ 				}
+ 				return [call];
+ 			}, theme, glyphs, !context.isPartial);
++			})(), theme, " ".repeat(context.outputPad));
+ 		},
+ 
+ 		renderResult(result, options, theme, context) {
++			return gate(context.toolCallId, "result", ((): Component => {
+ 			const row = rowState(context);
+ 			row.hasResult = true;
+ 			const partial = options.isPartial && !context.isError;
+ 			if (!options.isPartial || context.isError) stopPulse(row);
+-			if (!lazyNative || context.expanded || feedCollapsedNative(row, options.isPartial, context.isError)) {
+-				row.nativeResult = renderNativeResult?.(result, options, theme, nativeContext(context, row, row.nativeResult));
++			if (!lazyNative || showNative(context) || feedCollapsedNative(row, options.isPartial, context.isError)) {
++				row.nativeResult = renderNativeResult?.(result, { ...options, expanded: showNative(context) }, theme, nativeContext(context, row, row.nativeResult));
+ 			}
+ 			if (showNative(context) && row.nativeResult) {
+ 				if (nativeShell === "self") return row.nativeResult;
+@@ -678,6 +690,7 @@
+ 					...(names ? [indent + theme.fg("toolOutput", names + (remaining ? ` · +${remaining} more (ctrl+o to expand)` : ""))] : []),
+ 					...(row.preview?.render(width, indent) ?? [])];
+ 			}, theme, glyphs, !partial);
++			})(), theme, " ".repeat(context.outputPad));
+ 		},
+ 	};
+ }
+@@ -690,6 +703,7 @@
+  */
+ export function registerToolView(pi: ExtensionAPI, getView: () => ToolViewConfig, glyphs: () => IconGlyphs): void {
+ 	const running = new Map<string, RowState | undefined>();
++	registerFolding(pi);
+ 	pi.on("tool_execution_start", (event) => { running.set(event.toolCallId, undefined); });
+ 	pi.on("tool_execution_end", (event) => {
+ 		const row = running.get(event.toolCallId);
+--- /dev/null
++++ b/extensions/open-tui/folding.ts	2026-12-07 20:51:04
+@@ -0,0 +1,197 @@
++// AgentDeck: Claude Code-style tool folding.
++// After a turn (or once Codex starts its final answer), each run of tool calls between two messages
++// folds into one summary line: "Searched for 1 pattern, read 2 files, ran 7 shell commands".
++// Nothing folds while the turn is still working, and edits never fold. Clicking a summary opens
++// its group; clicking any row expands or collapses that row, running ones included.
++import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
++import { type Component, MouseRegion, type TuiMouseEvent } from "@earendil-works/pi-tui";
++
++/** Rows that always stay visible: edits are what you most need to see. */
++export const EDIT_TOOLS = new Set(["edit", "write", "apply_patch", "multi_edit", "multiedit"]);
++
++type Kind = "search" | "read" | "list" | "shell" | "mcp" | "web" | "image" | "agent" | "other";
++const ORDER: Kind[] = ["search", "read", "list", "shell", "mcp", "web", "image", "agent", "other"];
++const PHRASE: Record<Kind, (n: number) => [string, string]> = {
++	search: (n) => ["searched for", n === 1 ? "pattern" : "patterns"],
++	read: (n) => ["read", n === 1 ? "file" : "files"],
++	list: (n) => ["listed", n === 1 ? "directory" : "directories"],
++	shell: (n) => ["ran", n === 1 ? "shell command" : "shell commands"],
++	mcp: (n) => ["called", n === 1 ? "MCP tool" : "MCP tools"],
++	web: (n) => ["ran", n === 1 ? "web search" : "web searches"],
++	image: (n) => ["viewed", n === 1 ? "image" : "images"],
++	agent: (n) => ["ran", n === 1 ? "agent task" : "agent tasks"],
++	other: (n) => ["used", n === 1 ? "other tool" : "other tools"],
++};
++
++interface Group {
++	id: string;
++	ids: string[];
++	counts: Map<Kind, number>;
++}
++
++const fold = {
++	byCall: new Map<string, Group>(),
++	/** Groups the user opened by clicking their summary. */
++	open: new Set<string>(),
++	/** Rows the user flipped by clicking (relative to the global ctrl+o state). */
++	flipped: new Set<string>(),
++	/** Calls of the run still in progress: never folded until it finishes its work. */
++	live: new Set<string>(),
++	invalidate: new Map<string, () => void>(),
++	ctx: undefined as ExtensionContext | undefined,
++};
++
++const SEARCH = /^(rg|grep|egrep|fgrep|ag|ack)$/;
++const READ = /^(cat|head|tail|sed|nl|less|more|bat|wc|jq)$/;
++const LIST = /^(ls|find|fd|tree|du)$/;
++
++/** First real program of a shell command: skips `cd x &&`, env assignments and sudo. */
++function program(command: string): string {
++	for (const part of command.split(/&&|;|\|\|/)) {
++		const words = part.trim().split(/\s+/).filter((w) => w && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) && w !== "sudo" && w !== "command");
++		const word = words[0]?.replace(/^.*\//, "") ?? "";
++		if (word && word !== "cd") return word === "git" && words[1] === "grep" ? "grep" : word;
++	}
++	return "";
++}
++
++export function classify(name: string, args: Record<string, unknown>): Kind {
++	switch (name) {
++		case "read": return "read";
++		case "grep": return "search";
++		case "find":
++		case "ls": return "list";
++		case "bash":
++		case "powershell":
++		case "shell": {
++			const word = program(typeof args.command === "string" ? args.command : "");
++			return SEARCH.test(word) ? "search" : READ.test(word) ? "read" : LIST.test(word) ? "list" : "shell";
++		}
++		case "mcp":
++		case "tool": return "mcp";
++		case "web_search": return "web";
++		case "view_image": return "image";
++		case "agents": return "agent";
++		default: return "other";
++	}
++}
++
++/** "Searched for 1 pattern, read 2 files, ran 7 shell commands", numbers bright, words dim. */
++export function summaryText(counts: Map<Kind, number>, num: (s: string) => string = (s) => s, word: (s: string) => string = (s) => s): string {
++	const parts = ORDER.filter((k) => counts.get(k)).map((k, i) => {
++		const n = counts.get(k)!;
++		let [verb, noun] = PHRASE[k](n);
++		if (i === 0) verb = verb[0]!.toUpperCase() + verb.slice(1);
++		return `${word(verb + " ")}${num(String(n))}${word(" " + noun)}`;
++	});
++	return parts.join(word(", "));
++}
++
++type Entry = { type: string; message?: { role?: string; content?: unknown } };
++
++/** Runs of tool calls between two messages, from the session branch. Edits and live calls never join. */
++export function computeGroups(branch: readonly Entry[], live: ReadonlySet<string>): Map<string, Group> {
++	const byCall = new Map<string, Group>();
++	let current: Group | undefined;
++	const close = () => {
++		if (current?.ids.length) for (const id of current.ids) byCall.set(id, current);
++		current = undefined;
++	};
++	for (const entry of branch) {
++		if (entry.type !== "message" || !entry.message) continue;
++		const { role, content } = entry.message;
++		if (role === "user") { close(); continue; }
++		if (role !== "assistant" || !Array.isArray(content)) continue;
++		for (const block of content as { type: string; text?: string; id?: string; name?: string; arguments?: Record<string, unknown> }[]) {
++			if (block.type === "text" && block.text?.trim()) close();
++			else if (block.type === "toolCall" && block.id && block.name) {
++				if (EDIT_TOOLS.has(block.name) || live.has(block.id)) { close(); continue; }
++				current ??= { id: block.id, ids: [], counts: new Map() };
++				current.ids.push(block.id);
++				const kind = classify(block.name, block.arguments ?? {});
++				current.counts.set(kind, (current.counts.get(kind) ?? 0) + 1);
++			}
++		}
++	}
++	close();
++	return byCall;
++}
++
++function refresh(): void {
++	const ctx = fold.ctx;
++	if (!ctx) return;
++	try {
++		fold.byCall = computeGroups(ctx.sessionManager.getBranch() as Entry[], fold.live);
++	} catch {
++		return; // ctx went stale during a session switch; the next session_start recomputes
++	}
++	for (const invalidate of fold.invalidate.values()) invalidate();
++}
++
++/** Whether a row is expanded: the global ctrl+o state, flipped by the user's own click on it. */
++export function rowExpanded(id: string, globalExpanded: boolean): boolean {
++	return globalExpanded !== fold.flipped.has(id);
++}
++
++export function trackRow(id: string, invalidate: () => void): void {
++	fold.invalidate.set(id, invalidate);
++}
++
++/** Wraps a row's call or result part: summary line, hidden while folded, and click handling. */
++export function gate(id: string, part: "call" | "result", child: Component, theme: Theme, pad: string): Component {
++	const folded = () => {
++		const g = fold.byCall.get(id);
++		return g && !fold.open.has(g.id) ? g : undefined;
++	};
++	const header = (g: Group) => pad + "  " + summaryText(g.counts, (s) => theme.bold(theme.fg("text", s)), (s) => theme.fg("dim", s));
++	const view: Component = {
++		render(width) {
++			const g = fold.byCall.get(id);
++			const first = g?.ids[0] === id && part === "call";
++			if (g && !fold.open.has(g.id)) return first ? [header(g)] : [];
++			return first && g ? [header(g), ...child.render(width)] : child.render(width);
++		},
++		invalidate() { child.invalidate(); },
++	};
++	return new MouseRegion(view, (event: TuiMouseEvent) => {
++		if (event.type !== "click" || event.button !== "left") return undefined;
++		const g = fold.byCall.get(id);
++		const first = g?.ids[0] === id && part === "call";
++		if (g && (folded() || (first && event.y === 0))) {
++			// the summary line: open or close the whole group
++			if (fold.open.has(g.id)) fold.open.delete(g.id);
++			else fold.open.add(g.id);
++			for (const member of g.ids) fold.invalidate.get(member)?.();
++			return { handled: true };
++		}
++		if (fold.flipped.has(id)) fold.flipped.delete(id);
++		else fold.flipped.add(id);
++		fold.invalidate.get(id)?.();
++		return { handled: true };
++	});
++}
++
++export function registerFolding(pi: ExtensionAPI): void {
++	const remember = (_e: unknown, ctx: ExtensionContext) => { fold.ctx = ctx; };
++	pi.on("session_start", (e, ctx) => {
++		remember(e, ctx);
++		fold.open.clear();
++		fold.flipped.clear();
++		fold.live.clear();
++		fold.invalidate.clear();
++		refresh();
++	});
++	pi.on("session_tree", (e, ctx) => { remember(e, ctx); refresh(); });
++	pi.on("agent_start", remember);
++	pi.on("tool_execution_start", (event, ctx) => { remember(event, ctx); fold.live.add(event.toolCallId); });
++	pi.on("agent_settled", (e, ctx) => {
++		remember(e, ctx);
++		fold.live.clear();
++		refresh();
++	});
++	// The Codex bridge says when the final answer starts: fold the work above it right away.
++	pi.events.on("codex:final-answer", () => {
++		fold.live.clear();
++		refresh();
++	});
++}

@@ -8,6 +8,7 @@ import {
   branchAnchor,
   ensureThread,
   interrupt,
+  isBackground,
   onNotification,
   renderPlan,
   renderStatus,
@@ -421,6 +422,20 @@ function registerCommands(pi: ExtensionAPI) {
       state.mode = presets[pick];
       pi.appendEntry("codex-mode", state.mode);
       ctx.ui.notify(`Approvals: ${pick.split(" —")[0]}`, "info");
+    },
+  });
+
+  pi.registerCommand("ps", {
+    description: "Codex: background terminals still running, with their output",
+    handler: async (_args: string, ctx: ExtensionCommandContext) => {
+      const running = [...state.items.values()].filter(isBackground);
+      if (!running.length) return ctx.ui.notify("No background terminals", "info");
+      const label = (t: (typeof running)[number]) => `${t.item.processId} · ${String(displayArgs(t.item).command ?? "").split("\n")[0]!.slice(0, 80)}`;
+      const pick = await ctx.ui.select(`Background terminals (${running.length})`, running.map(label));
+      const t = running.find((r) => label(r) === pick);
+      if (!t) return;
+      const out = (t.output || t.item.aggregatedOutput || "").trimEnd();
+      await pager(ctx, label(t), out ? out.split("\n").slice(-500) : ["(no output yet)"]);
     },
   });
 

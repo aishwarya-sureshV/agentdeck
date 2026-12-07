@@ -109,7 +109,16 @@ repo. To get the same setup:
   footer shows live `~N tok/s`; afterwards it shows the speed of the last model
   response (not the turn average). The open-tui **TPS** setting switches it. To drop
   the "TPS … | ✓ 5.3s" line after each turn, set `"telemetry": { "enabled": false }`
-  in `~/.pi/agent/open-tui.json`.
+  in `~/.pi/agent/open-tui.json`. During tool calls, when nothing streams, it keeps
+  showing the last response's speed instead of `~0 tok/s`.
+- **Pi: Claude Code-style tool rows.** After the tps patch, apply
+  `extras/pi-open-tui-folding.patch` the same way. Once a turn is done (or once Codex
+  starts its final answer), each run of tool calls between two messages folds into one
+  line: "Searched for 1 pattern, read 2 files, ran 7 shell commands". Nothing folds while
+  the turn is still working, and edits never fold. Click a summary to open its group;
+  click any row (running ones too) to expand or collapse its output. For the panel
+  behind expanded rows, copy `extras/pi-themes/open-tui-lavender.json` to
+  `~/.pi/agent/themes/` (it sets `toolPendingBg`, `toolSuccessBg` and `toolErrorBg`).
 - **Pi: the real Codex harness inside pi.** Install `extras/pi-codex-bridge`
   (needs the `codex` CLI, signed in), then pick a **(Codex)** model with `/model`:
 

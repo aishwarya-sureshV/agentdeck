@@ -52,6 +52,7 @@ Add an agent to `~/.config/monocode/agents.json`:
 | `/diff` | Full-screen diff of the turn (or `git diff`) |
 | `/agents` | Subagents of the thread; open one to read its transcript |
 | `/status` | Account, plan limits, context, approvals |
+| `/ps` | Codex background terminals: commands still running after their turn ended, with their output so far |
 | `/threads` · `/threads archived` | All Codex threads: open in pi, rename, archive, unarchive, delete |
 | `/revert` | Undo back to before an earlier turn |
 
@@ -69,6 +70,7 @@ Realtime voice, remote control, attestation, Windows sandbox setup.
 npm test                     # pure logic
 python3 test/live_rpc.py     # end to end against real Codex (uses your subscription)
 python3 test/live_switch.py  # every Codex command started from pi's own openai-codex model
+python3 test/tui_verify.py  # real TUI: folding, clicks, panel colour, tok/s, queued follow-up, /ps (needs pyte)
 python3 test/tui_capture.py OUT && python3 test/make_replay.py OUT   # record the TUI, replay in xterm.js
 ```
 

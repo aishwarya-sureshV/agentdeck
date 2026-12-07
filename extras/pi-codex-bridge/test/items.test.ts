@@ -75,3 +75,8 @@ test("revertTurns: adversarial branches", async () => {
   // pairing keeps parentId so navigateTree goes to just before the message
   assert.equal(revertTurns([user("i"), turn("t11")], T)[0].parentId, `p${n}`);
 });
+
+test("displayArgs falls back to the item type for items it doesn't know", () => {
+  assert.deepEqual(displayArgs({ type: "sleep" }), { command: "sleep" });
+  assert.deepEqual(displayArgs({}), { command: "item" });
+});

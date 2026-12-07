@@ -1,6 +1,5 @@
-diff -ru a/extensions/open-tui/footer.ts b/extensions/open-tui/footer.ts
---- a/extensions/open-tui/footer.ts
-+++ b/extensions/open-tui/footer.ts
+--- a/extensions/open-tui/footer.ts	2026-12-07 20:51:04
++++ b/extensions/open-tui/footer.ts	2026-12-07 20:51:23
 @@ -255,6 +255,7 @@
  	setRequestRender: (fn: (() => void) | undefined) => void;
  	scheduleGitRefresh: () => void;
@@ -9,31 +8,73 @@ diff -ru a/extensions/open-tui/footer.ts b/extensions/open-tui/footer.ts
  	getExtensionSegments?: () => readonly RegisteredFooterSegment[];
  	canEmbedInEditor?: () => boolean;
  }
-@@ -393,6 +394,7 @@
+@@ -393,8 +394,9 @@
  	footerData: FooterDataLike,
  	width: number,
  	getLiveTps: () => LiveTps | null,
 +	getLastTurnTps: () => number | null,
  	getExtensionSegments: () => readonly RegisteredFooterSegment[],
- ): { mainLines: string[]; inlineLines: InlineFooterLines; extensionLines: string[] } {
+-): { mainLines: [string, string]; inlineLines: InlineFooterLines; extensionLines: string[] } {
++): { mainLines: string[]; inlineLines: InlineFooterLines; extensionLines: string[] } {
  	if (width <= 0) {
-@@ -536,8 +538,14 @@
+ 		return {
+ 			mainLines: ["", ""],
+@@ -493,11 +495,11 @@
+ 		const liveTps = state.workingSince !== undefined && segments.liveTps
+ 			? getLiveTps()
+ 			: null;
++		// local patch: no timer, only live tok/s while streaming
+ 		const text = liveTps === null
+-			? timerSeg
+-			: `${timerSeg} ${theme.fg("dim", "·")} ${theme.fg(liveTps.stale ? "dim" : "accent", `${glyphs.speed} ~${Math.round(liveTps.tps)} tok/s`)}`;
+-		// Narrow widths shed the live TPS before the timer itself.
+-		leftParts.push({ text, compactText: liveTps === null ? undefined : timerSeg, priority: 3 });
++			? ""
++			: theme.fg(liveTps.stale ? "dim" : "accent", `${glyphs.speed} ~${Math.round(liveTps.tps)} tok/s`);
++		leftParts.push({ text, priority: 3 });
+ 		inlineTopRightParts.push(leftParts.at(-1)!);
+ 		builtins.timer = leftParts.at(-1)!;
+ 	}
+@@ -536,13 +538,14 @@
  		?? fitRowSides(inlineTopLeftParts, inlineTopRightParts, width, theme, inlineSeparator, inlineSeparator, "input");
  
  	const modelParts: string[] = [];
--	// local patch: model name only
+-	modelParts.push(theme.fg("mdLink", glyphs.model));
+-	if (meta.provider && meta.provider !== "Unknown") {
+-		modelParts.push(theme.fg(providerColor(ctx.model?.provider ?? "none"), meta.provider));
+-	}
 +	// local patch: model name only, then tok/s (live while working, else the last message's) behind the TPS setting
  	modelParts.push(theme.fg("text", meta.model));
+-	if (meta.effort && meta.effort !== "off") {
+-		modelParts.push(theme.fg(effortColor(meta.effort), `${glyphs.thinking} ${meta.effort}`));
 +	if (config.telemetry.tps) {
 +		const live = state.workingSince !== undefined ? getLiveTps() : null;
 +		const last = getLastTurnTps();
-+		if (live) modelParts.push(theme.fg(live.stale ? "dim" : "accent", `~${Math.round(live.tps)} tok/s`));
++		// tool calls and thinking gaps stream nothing: keep the last message's rate instead of ~0
++		if (live && !live.stale && live.tps > 0) modelParts.push(theme.fg("accent", `~${Math.round(live.tps)} tok/s`));
 +		else if (last !== null) modelParts.push(theme.fg("dim", `${last.toFixed(1)} tok/s`));
-+	}
+ 	}
  	const modelBlock = modelParts.join(theme.fg("dim", " · "));
  	const stats = renderStatsSegments(theme, totals, glyphs, segments);
- 	const statsBlock = [stats.tokens, stats.cost].filter(Boolean).join(` ${theme.fg("dim", "|")} `);
-@@ -591,6 +599,7 @@
+@@ -555,8 +558,15 @@
+ 	const line2 = contributedBottom
+ 		? alignContributedRow(contributedBottom, width, theme)
+ 		: alignRight(inlineBottom.left, inlineBottom.right, width, theme);
+-	const mainLines: [string, string] = [line1, line2]
+-		.map((line) => truncateToWidth(line, width, theme.fg("dim", "..."))) as [string, string];
++	// AgentDeck: when the first row would hold only the context usage, put the
++	// model on that row instead of leaving a near-empty line above it.
++	const oneRow = !contributedTop && !contributedBottom && visibleWidth(plainLeft) === 0;
++	const rows = oneRow
++		// AgentDeck: two columns of inset on each side, so the model name and the
++		// context usage sit in from the edges.
++		? [`  ${alignRight(modelBlock, [statsBlock, fittedContext].filter(Boolean).join(inlineSeparator), Math.max(0, width - 4), theme)}  `]
++		: [line1, line2];
++	const mainLines = rows.map((line) => truncateToWidth(line, width, theme.fg("dim", "...")));
+ 	const extensionLines = segments.extensionStatuses
+ 		? renderExtensionStatusLines(theme, footerData.getExtensionStatuses(), glyphs, width)
+ 		: [];
+@@ -590,6 +600,7 @@
  			footerData,
  			width,
  			hooks.getLiveTps ?? (() => null),
@@ -41,9 +82,8 @@ diff -ru a/extensions/open-tui/footer.ts b/extensions/open-tui/footer.ts
  			hooks.getExtensionSegments ?? (() => []),
  		);
  
-diff -ru a/extensions/open-tui/index.ts b/extensions/open-tui/index.ts
---- a/extensions/open-tui/index.ts
-+++ b/extensions/open-tui/index.ts
+--- a/extensions/open-tui/index.ts	2026-12-07 20:51:04
++++ b/extensions/open-tui/index.ts	2026-12-07 20:51:04
 @@ -130,6 +130,7 @@
  						scheduleGitRefresh(ctx, true);
  					},
@@ -52,9 +92,8 @@ diff -ru a/extensions/open-tui/index.ts b/extensions/open-tui/index.ts
  					getExtensionSegments: footerSegments.getSegments,
  					canEmbedInEditor: () => editor?.isFramed() ?? false,
  				},
-diff -ru a/extensions/open-tui/telemetry.ts b/extensions/open-tui/telemetry.ts
---- a/extensions/open-tui/telemetry.ts
-+++ b/extensions/open-tui/telemetry.ts
+--- a/extensions/open-tui/telemetry.ts	2026-12-07 20:51:04
++++ b/extensions/open-tui/telemetry.ts	2026-12-07 20:51:04
 @@ -93,6 +93,8 @@
  	private agentStartMs: number | null = null;
  	private agentTurns: TurnTelemetry[] = [];
