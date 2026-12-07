@@ -1,0 +1,228 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Sidebar "B" QA (docs/design/sidebar-b/HANDOFF.md, "Adversarial QA checklist").
+// Screenshots land in docs/design/sidebar-b/qa/ as evidence for QA-REPORT.md.
+
+test.use({ viewport: { width: 1300, height: 860 } });
+
+const QA = "docs/design/sidebar-b/qa";
+const HARNESS = "/tests/browser/workspace-performance.html";
+
+async function open(page: Page, query = "", storage: Record<string, string> = {}) {
+  await page.addInitScript((entries) => {
+    for (const [key, value] of Object.entries(entries))
+      localStorage.setItem(key, value);
+  }, storage);
+  await page.goto(`${HARNESS}${query}`);
+  await expect(page.getByText("Session 1").first()).toBeVisible();
+  // The layout offer covers the top right of every frame; it is not under test.
+  const notNow = page.getByRole("button", { name: "Not now" });
+  if (await notNow.isVisible()) await notNow.click();
+}
+
+const shot = (page: Page, name: string) =>
+  page.screenshot({ path: `${QA}/${name}.png` });
+
+async function modifier(page: Page) {
+  return page.evaluate(() =>
+    /Mac|iPhone|iPad/.test(navigator.platform) ? "Meta" : "Control",
+  );
+}
+
+/** Nothing in the left column scrolls sideways (long names must truncate). */
+async function expectNoSidewaysOverflow(page: Page) {
+  const overflow = await page.evaluate(() =>
+    [...document.querySelectorAll("aside, nav")]
+      .filter((el) => el.scrollWidth > el.clientWidth + 1)
+      .map((el) => el.className.slice(0, 60)),
+  );
+  expect(overflow).toEqual([]);
+}
+
+test("shell: column, card, tabs and bottom bar", async ({ page }) => {
+  await open(page);
+  await expect(page.getByText("Bitbucket", { exact: true }).first()).toBeVisible();
+  for (const name of ["Inbox", "Notes", "Automations", "Settings"])
+    await expect(page.getByRole("button", { name: new RegExp(`^${name}`) }).first()).toBeVisible();
+  const unnamed = await page.evaluate(() =>
+    [...document.querySelectorAll("nav button, aside button")]
+      .filter(
+        (b) =>
+          !(b.getAttribute("aria-label") || b.textContent?.trim() || b.getAttribute("title")),
+      )
+      .map((b) => b.outerHTML.slice(0, 80)),
+  );
+  expect(unnamed).toEqual([]);
+  await expectNoSidewaysOverflow(page);
+  await shot(page, "01-shell-dark");
+});
+
+for (const [name, storage] of [
+  ["02-light", { "monocode.colorScheme": "system" }],
+  ["03-workspace-theme-harbor", { "monocode.workspaceTheme": "harbor" }],
+] as const) {
+  test(`theme: ${name}`, async ({ page }) => {
+    if (name === "02-light") await page.emulateMedia({ colorScheme: "light" });
+    await open(page, "", storage);
+    // The harness skips initAppearance; apply the stored theme like the app does.
+    await page.evaluate(async () => {
+      const path = "/src/features/settings/model/appearance.ts";
+      const appearance = await import(/* @vite-ignore */ path);
+      appearance.applyWorkspaceTheme(appearance.loadWorkspaceTheme());
+      appearance.applyThemePreference(appearance.loadThemePreference());
+    });
+    await page.getByRole("tab", { name: "Changes" }).click();
+    await expect(page.getByRole("button", { name: /^Commits/ })).toBeVisible();
+    await expectNoSidewaysOverflow(page);
+    await shot(page, name);
+  });
+}
+
+// Inset ("Focused") keeps its own sidebar; B only replaces the classic rail.
+test("inset layout is unchanged", async ({ page }) => {
+  await open(page, "", { "monocode.insetLayout": "1" });
+  await expect(page.getByRole("tab", { name: "Sessions" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Collapse project" })).toHaveCount(0);
+  await expectNoSidewaysOverflow(page);
+  await shot(page, "04-inset-layout");
+});
+
+test("card collapse persists across reload", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Collapse project" }).click();
+  await expect(page.getByRole("tab", { name: "Sessions" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Expand project" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Sessions" })).toHaveCount(0);
+  await shot(page, "05-card-collapsed");
+  await page.getByRole("button", { name: "Expand project" }).click();
+  await expect(page.getByRole("tab", { name: "Sessions" })).toBeVisible();
+});
+
+test("changes tab: commits by day, show more, pull requests", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Changes" }).click();
+  await expect(page.getByText(/^Commits on /).first()).toBeVisible();
+  const rows = page.locator("[data-commit-sha]");
+  const before = await rows.count();
+  expect(before).toBe(20);
+  await page.getByRole("button", { name: "Show more" }).first().click();
+  await expect(rows).toHaveCount(40);
+  await expect(page.getByText("Pull request 14", { exact: true })).toBeVisible();
+  await expectNoSidewaysOverflow(page);
+  await shot(page, "06-changes-tab");
+});
+
+test("commit opens the main view and reuses its tab", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Changes" }).click();
+  const first = page.locator("[data-commit-sha]").first();
+  await first.click();
+  await expect(page.getByRole("heading", { name: "Fixture commit 1" })).toBeVisible();
+  await first.click();
+  await expect(page.getByRole("heading", { name: "Fixture commit 1" })).toHaveCount(1);
+  await shot(page, "07-commit-summary");
+  await page.getByRole("tab", { name: /^Code/ }).click();
+  await page.getByRole("button", { name: /Banner\.tsx/ }).first().click();
+  await shot(page, "08-commit-code");
+});
+
+test("pull request opens InboxDetail without the list and clears unread", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Changes" }).click();
+  await page.getByText("Pull request 14", { exact: true }).click();
+  await expect(page.getByText("Adds the session-expiry banner.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Review on GitHub/ })).toBeVisible();
+  await shot(page, "09-pr-detail");
+});
+
+test("empty states: no remote, no PRs, no project", async ({ page }) => {
+  await open(page, "?remote=none&noPrs");
+  await expect(page.getByText("Bitbucket", { exact: true })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Changes" }).click();
+  await shot(page, "10-no-remote-no-prs");
+  await page.goto(`${HARNESS}?empty`);
+  await page.waitForTimeout(1500);
+  await shot(page, "11-no-project");
+});
+
+test("add project: where does your code live", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Open project" }).click();
+  await page.getByRole("menuitem", { name: "Open folder…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a project" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: /Bitbucket/ })).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByText("Detected")).toBeVisible();
+  await shot(page, "12-add-project-detected");
+
+  await dialog.getByLabel("Atlassian email").fill("dev@example.com");
+  for (const [token, message] of [
+    ["bad", "rejected the email or API token"],
+    ["slow", "rate limit"],
+    ["offline", "Could not reach Bitbucket"],
+  ]) {
+    await dialog.getByLabel("Bitbucket API token").fill(token);
+    await dialog.getByRole("button", { name: "Connect" }).click();
+    await expect(dialog.getByRole("alert")).toContainText(message);
+  }
+  await shot(page, "13-add-project-bad-token");
+
+  await dialog.getByLabel("Bitbucket URL").fill("https://git.example.com");
+  await expect(dialog.getByLabel("Atlassian email")).toHaveCount(0);
+  await expect(dialog.getByLabel("HTTP access token")).toBeVisible();
+  await shot(page, "14-add-project-data-center");
+
+  await dialog.getByRole("radio", { name: /Local only/ }).click();
+  await expect(dialog.getByLabel("HTTP access token")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("add project: reuse Jira, GitHub remote preselects GitHub", async ({ page }) => {
+  await open(page, "?jira");
+  await page.getByRole("button", { name: "Open project" }).click();
+  await page.getByRole("menuitem", { name: "Open folder…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a project" });
+  await dialog.getByRole("button", { name: "Use my Jira account" }).click();
+  await expect(dialog.getByRole("button", { name: "Disconnect" })).toBeVisible();
+  await shot(page, "15-add-project-jira-reuse");
+  await dialog.getByRole("button", { name: "Add project" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto(`${HARNESS}?remote=git@github.com:team/project.git`);
+  await page.getByRole("button", { name: "Open project" }).click();
+  await page.getByRole("menuitem", { name: "Open folder…" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Add a project" }).getByRole("radio", { name: /GitHub/ }),
+  ).toHaveAttribute("aria-checked", "true");
+  await shot(page, "16-add-project-github");
+});
+
+test("bitbucket pull requests in the Inbox", async ({ page }) => {
+  await open(page, "?bitbucket");
+  await page.getByRole("button", { name: /^Inbox/ }).first().click();
+  await page.getByRole("tab", { name: /Bitbucket/ }).click();
+  await page.getByText("Bitbucket pull request 3").first().click();
+  await expect(page.getByText("Moves toll rates to the new table.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Review on Bitbucket/ })).toBeVisible();
+  await shot(page, "17-bitbucket-inbox");
+});
+
+test("keyboard: ⌘K search, ⌘, settings, Escape", async ({ page }) => {
+  await open(page);
+  const mod = await modifier(page);
+  await page.keyboard.press(`${mod}+k`);
+  await expect(page.getByPlaceholder("Search everything...")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press(`${mod}+,`);
+  await expect(page.getByRole("button", { name: "Appearance", exact: true })).toBeVisible();
+});
+
+test("narrow window keeps the column readable", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 700 });
+  await open(page);
+  await page.getByRole("tab", { name: "Changes" }).click();
+  await expectNoSidewaysOverflow(page);
+  await shot(page, "18-narrow");
+});

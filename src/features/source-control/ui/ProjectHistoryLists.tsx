@@ -163,6 +163,7 @@ export function CommitsSection({
                   <li key={commit.sha}>
                     <button
                       type="button"
+                      data-commit-sha={commit.sha}
                       title={`${commit.subject}\n${commit.author} · ${commit.shortSha}`}
                       aria-current={selected ? "true" : undefined}
                       onClick={() => onOpenCommit(commit)}

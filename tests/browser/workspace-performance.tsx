@@ -245,7 +245,73 @@ const fixtureInvoke = async (
       binary: false,
       tooLarge: false,
     };
-  if (/^(linear|jira|gitlab|azure_devops|bitbucket)_status$/.test(command))
+  // `?bitbucket` connects Bitbucket Cloud; `?jira` connects Jira for reuse.
+  if (command === "bitbucket_status")
+    return {
+      connected: params.has("bitbucket"),
+      url: "https://bitbucket.org",
+      email: params.has("bitbucket") ? "dev@example.com" : "",
+    };
+  if (command === "jira_status")
+    return {
+      connected: params.has("jira"),
+      site: "https://team.atlassian.net",
+      email: "dev@example.com",
+    };
+  if (command === "bitbucket_set_config") {
+    if (args.useJira && !params.has("jira"))
+      throw new Error("Connect Jira first, or enter a token");
+    if (args.token === "bad")
+      throw new Error("Bitbucket rejected the email or API token");
+    if (args.token === "slow")
+      throw new Error("Bitbucket rate limit reached. Try again in a minute");
+    if (args.token === "offline") throw new Error("Could not reach Bitbucket");
+    return { connected: true, url: args.url || "https://bitbucket.org", email: args.email };
+  }
+  if (command === "bitbucket_repo") return "team/project";
+  if (command === "bitbucket_list_work_items" || command === "bitbucket_list_todos")
+    return args.kind === "pr"
+      ? [3, 4].map((number) => ({
+          kind: "pr",
+          number,
+          title: `Bitbucket pull request ${number}`,
+          url: `https://bitbucket.org/team/project/pull-requests/${number}`,
+          state: "open",
+          updatedAt: new Date(Date.now() - number * 60_000).toISOString(),
+          labels: [],
+          assignees: [{ login: "Ada", avatarUrl: "" }],
+          draft: false,
+          repo: "team/project",
+          attentionReason: command === "bitbucket_list_todos" ? "authored" : "",
+        }))
+      : [];
+  if (command === "bitbucket_work_item_details")
+    return {
+      body: "Moves toll rates to the new table.",
+      author: "Ada",
+      authorAvatarUrl: "",
+      baseRefName: "main",
+      headRefName: "feature/rates",
+      reviewDecision: "APPROVED",
+    };
+  if (command === "bitbucket_work_item_thread")
+    return {
+      comments: [],
+      truncated: false,
+      reviewDecision: "APPROVED",
+      baseRefName: "main",
+      headRefName: "feature/rates",
+    };
+  if (command === "bitbucket_pr_diff")
+    return {
+      additions: 1,
+      deletions: 1,
+      files: [{ path: "rates.ts", additions: 1, deletions: 1 }],
+      patch: "diff --git a/rates.ts b/rates.ts\n--- a/rates.ts\n+++ b/rates.ts\n@@ -1 +1 @@\n-old\n+new\n",
+      truncated: false,
+    };
+  if (command === "plugin:dialog|open") return ["/fixture/toll-platform"];
+  if (/^(linear|gitlab|azure_devops)_status$/.test(command))
     return { connected: false };
   if (command === "git_github_repositories") return ["team/project"];
   if (command === "git_github_status")

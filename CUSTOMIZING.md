@@ -120,10 +120,19 @@ repo. To get the same setup:
   it again). Each call is its own row (`● Shell(git status)` over `⎿  3 lines · 2ms`).
   Click any row, running ones too, to expand it the way Claude Code does: its output
   under the call behind a `⎿` gutter, the rest of the lines indented under it.
-- **Sidebar: Workspace under Projects.** With the Projects rail open, the rail and the
-  Workspace panel share one column, Projects on top (its list scrolls past ~45% of the
-  height) and the whole Workspace panel below, at one shared width. See `stacked` in
-  `src/app/shell/Sidebar.tsx`.
+- **Sidebar: open project as a card ("B").** With the Projects rail open (classic layout),
+  one column holds Search, Monos and Projects, then the open project as a card (name,
+  provider chip from the git remote, working copy, tabs Sessions · Files · Changes), then
+  Inbox · Notes · Automations · Settings at the bottom. See `stacked` in
+  `src/app/shell/Sidebar.tsx`, `RailBottomBar` in `src/app/shell/ProjectRail.tsx`.
+  Changes lists Commits (by day) and Pull requests under the working changes
+  (`src/features/source-control/ui/ProjectHistoryLists.tsx`); a commit opens
+  `CommitDiff.tsx` in the main view, a PR opens InboxDetail without the list.
+- **Bitbucket.** Settings → Bitbucket signs in to Cloud with an Atlassian email + API
+  token (or "Use my Jira account"), or to Data Center with its URL + an HTTP access
+  token. Pull requests then show in the Inbox and the Changes tab. Rust:
+  `src-tauri/src/bitbucket.rs`; TS: `src/features/inbox/model/bitbucket.ts`. Opening one
+  folder asks "Where does your code live?" (`src/features/projects/ui/AddProjectDialog.tsx`).
 - **Pi: the real Codex harness inside pi.** Install `extras/pi-codex-bridge`
   (needs the `codex` CLI, signed in), then pick a **(Codex)** model with `/model`:
 
