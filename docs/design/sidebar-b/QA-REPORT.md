@@ -89,3 +89,23 @@ npx playwright test tests/browser/sidebar-b.spec.ts --project=chromium
 8. **Some checklist items were not re-tested** because those parts are reused unchanged (see
    the table). They need a pass in the real app (`npx tauri dev`).
 9. **Pre-existing failures**: 163 vitest failures, the same set on the base commit.
+
+## Real-app pass: not done yet (blocked)
+
+The follow-up asks for every row to be checked in the running app (`npx tauri dev`), using
+throwaway git repos. That pass has **not** been done:
+
+- Computer-use tools were not available in the session that did this QA, so nothing could
+  click inside the native Tauri window. Only the browser harness was driven.
+- The user's own `tauri dev` holds port 1420. A QA instance needs its own port, identifier
+  and `CARGO_TARGET_DIR`, so it can't touch that app's data or binary. For example:
+  `npx tauri dev --config '{"identifier":"com.monocode.qa","productName":"MonoCode QA","build":{"devUrl":"http://localhost:1421","beforeDevCommand":"npx vite --port 1421 --strictPort"}}'`.
+- `host/workspace-commands.ts` serves the real git commands (`git_history`, `git_commit`,
+  `git_push`, `git_worktrees`, …) to the same UI. Pointing the browser harness at it would let
+  Playwright check the git states (staged, renamed, binary, huge, detached HEAD, no commits)
+  against real repos without a native window.
+
+Until then, rows marked "Not re-tested" or "Partial" above are **unverified**, not passes.
+Nothing can be tested against a real Bitbucket service without a real account or Data
+Center server. That covers live sign-in, API-token scopes, Cloud's `/diff` redirect, Data
+Center's `.diff` and activities endpoints, real rate limits, and posting comments.
