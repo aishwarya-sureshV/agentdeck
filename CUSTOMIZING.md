@@ -118,6 +118,9 @@ repo. To get the same setup:
   ```
 
   See [its README](extras/pi-codex-bridge/README.md) for commands and what maps to what.
+  AgentDeck's pi agent starts new sessions on it (`pi --model codex/gpt-6.2-sol || pi`
+  in `default_agents()`, `src-tauri/src/agents.rs`, and in `~/.config/monocode/agents.json`);
+  without Codex set up it falls back to plain `pi`.
 - **Pi: bold green and purple, a bullet before each reply, compact sent
   messages.** These edit Pi's own bundle, so they come as a script:
 

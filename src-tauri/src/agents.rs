@@ -15,7 +15,9 @@ fn default_agents() -> Value {
         "codex":    { "new": "codex",        "resume": "codex resume {id}" },
         "cursor":   { "new": "cursor-agent", "resume": "cursor-agent --resume {id}" },
         "opencode": { "new": "opencode",     "resume": "opencode --session {id}" },
-        "pi":       { "new": "pi",           "resume": "pi --session {id}" },
+        // New pi sessions start on Codex's own harness (extras/pi-codex-bridge); plain pi if Codex isn't set up.
+        // A resumed session keeps the model it was saved with.
+        "pi":       { "new": "pi --model codex/gpt-6.2-sol || pi", "resume": "pi --session {id}" },
         "grok":     { "new": "grok" },
         "devin":    { "new": "devin" }
     })
@@ -85,6 +87,7 @@ mod tests {
         assert_eq!(command_line(&agents, "claude", "it's", true), r"claude --resume 'it'\''s'");
         assert_eq!(command_line(&agents, "claude", "", false), "claude");
         assert_eq!(command_line(&agents, "pi", "p1", true), "pi --session 'p1'");
+        assert_eq!(command_line(&agents, "pi", "", false), "pi --model codex/gpt-6.2-sol || pi");
         assert_eq!(command_line(&agents, "grok", "x", true), "grok");
         assert_eq!(command_line(&agents, "nope", "x", false), "");
         assert!(on_path("sh -c x", "/nowhere:/bin"));
