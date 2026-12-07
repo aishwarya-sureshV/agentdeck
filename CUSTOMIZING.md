@@ -115,10 +115,17 @@ repo. To get the same setup:
   `extras/pi-open-tui-folding.patch` the same way. Once a turn is done (or once Codex
   starts its final answer), each run of tool calls between two messages folds into one
   line: "Searched for 1 pattern, read 2 files, ran 7 shell commands". Nothing folds while
-  the turn is still working, and edits never fold. Click a summary to open its group;
-  click any row (running ones too) to expand or collapse its output. For the panel
+  the turn is still working, and edits never fold. Click a summary to open its group
+  (the summary line goes away while it's open; click the group's first line to close
+  it again). Consecutive calls of the same tool share one header, each call on a tree
+  line under it (`● Shell`, `├ ls`, `└ git status`). Click any call, running ones too,
+  to expand or collapse its output. For the panel
   behind expanded rows, copy `extras/pi-themes/open-tui-lavender.json` to
   `~/.pi/agent/themes/` (it sets `toolPendingBg`, `toolSuccessBg` and `toolErrorBg`).
+- **Sidebar: Workspace under Projects.** With the Projects rail open, the rail and the
+  Workspace panel share one column, Projects on top (its list scrolls past ~45% of the
+  height) and the whole Workspace panel below, at one shared width. See `stacked` in
+  `src/app/shell/Sidebar.tsx`.
 - **Pi: the real Codex harness inside pi.** Install `extras/pi-codex-bridge`
   (needs the `codex` CLI, signed in), then pick a **(Codex)** model with `/model`:
 

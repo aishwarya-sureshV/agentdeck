@@ -45,12 +45,13 @@ if "ps" in sys.argv: exec(open(__file__).read().split("# ── 4: background te
 # ── 1: a run of tool calls, one edit, then a final answer
 prompt("Do these one at a time, each as its own separate shell command: ls, then rg axle notes.txt, then cat notes.txt, then wc -l notes.txt. "
        "Then create hello.txt containing hi. Then reply with exactly one short sentence.")
-seen = {"summary_mid": False, "tps": [], "zero": False, "dialogs": 0}
+seen = {"tree_live": False, "summary_mid": False, "tps": [], "zero": False, "dialogs": 0}
 def sample():
     t = text()
     foot = [l for l in t.split("\n") if "tok/s" in l]
     if foot: seen["tps"].append(foot[-1].strip()[-40:])
     if "~0 tok/s" in t: seen["zero"] = True
+    if re.search(r"├ \S", t) and not re.search(r"(Cooked|Churned|Baked|Brewed|Sautéed|Simmered|Worked|Cogitated) for", t.split("Do these")[-1]): seen["tree_live"] = True
     tail = "\n".join(t.rstrip().split("\n")[-25:])
     if re.search(r"\b(Allow|Approve|Yes, run|Accept)\b", tail): os.write(fd, b"\r"); seen["dialogs"] += 1; time.sleep(0.5)
 settle(quiet=8, sample=sample)
@@ -63,27 +64,36 @@ check("summary counts the commands", sumrow is not None and re.search(r"Searched
 check("edit row stays visible", "hello.txt" in t)
 check("folded rows hidden", "Shell(rg" not in t and "Shell(wc" not in t)
 check("tok/s shown during turn, never ~0", seen["tps"] and not seen["zero"], f"{seen['tps'][-3:]} zero={seen['zero']}")
+check("tree builds while the turn works", seen["tree_live"])
 check("hello.txt written", os.path.exists(os.path.join(W, "hello.txt")))
 # panel bg: any char of the edit row's body with the panel colour
 
-# ── 2: click the summary → group opens
+# ── 2: click the summary → group opens as a tree (summary line gone); rows expand; header closes it
+click = lambda x, y: (os.write(fd, f"\x1b[<0;{x};{y+1}M\x1b[<0;{x};{y+1}m".encode()), settle(quiet=2, limit=10))
+find = lambda t, pat: next((i for i, l in enumerate(t.split("\n")) if re.search(pat, l)), None)
 if sumrow is not None:
-    x = lines[sumrow].index(SUMMARY.search(lines[sumrow]).group(0)) + 2
-    os.write(fd, f"\x1b[<0;{x};{sumrow+1}M\x1b[<0;{x};{sumrow+1}m".encode()); settle(quiet=2, limit=10)
+    click(lines[sumrow].index(SUMMARY.search(lines[sumrow]).group(0)) + 2, sumrow)
     t2 = text(); open(os.path.join(W, "screen2.txt"), "w").write(t2)
-    check("click summary opens the group", "Shell(rg" in t2 and "Shell(wc" in t2)
-    l2 = t2.split("\n"); row = next((i for i, l in enumerate(l2) if "Shell(rg" in l), None)
+    check("click summary opens the group", re.search(r"├ rg axle", t2) and re.search(r"[├└] wc -l", t2), "")
+    check("summary line hidden while open", not SUMMARY.search(t2.split("Do these")[-1]))
+    head = find(t2, r"● Shell\s*$")
+    check("same-tool calls share one header", head is not None and "Shell(" not in t2 and re.search(r"├ ls", t2.split("\n")[head + 1]), "")
+    row = find(t2, r"├ rg axle")
     if row is not None:
         before = t2.count("toll platform")
-        os.write(fd, f"\x1b[<0;10;{row+1}M\x1b[<0;10;{row+1}m".encode()); settle(quiet=2, limit=10)
+        click(10, row)
         t3 = text(); open(os.path.join(W, "screen3.txt"), "w").write(t3)
-        check("click a row expands its output", t3.count("toll platform") > before, f"{before} -> {t3.count('toll platform')}")
+        check("click a tree line expands its output", t3.count("toll platform") > before, f"{before} -> {t3.count('toll platform')}")
         ys = [y for y, l in enumerate(t3.split("\n")) if "toll platform" in l and "Do these" not in l]
         pbg = {str(scr.buffer[y][x].bg).lower() for y in ys for x in range(2, 60)}
-        check("expanded row sits on the panel colour", "1e2127" in pbg, str(pbg))
-        # click again: collapses back
-        os.write(fd, f"\x1b[<0;10;{row+1}M\x1b[<0;10;{row+1}m".encode()); settle(quiet=2, limit=10)
+        check("expanded output sits on the panel colour", "1e2127" in pbg, str(pbg))
+        check("tree continues under expanded output", re.search(r"├ cat notes.txt", t3))
+        click(10, find(t3, r"├ rg axle"))
         check("second click collapses it", text().count("toll platform") == before)
+    if head is not None:
+        click(4, find(text(), r"● Shell\s*$"))
+        t4 = text(); open(os.path.join(W, "screen3b.txt"), "w").write(t4)
+        check("clicking the header closes the group to its summary", SUMMARY.search(t4.split("Do these")[-1]) and "├ rg axle" not in t4)
 
 if "quick" in sys.argv: os.kill(pid, 9); print(f"\n{sum(results)}/{len(results)} passed · {W}"); sys.exit()
 # ── 3: queued follow-up (Alt+Enter) while working

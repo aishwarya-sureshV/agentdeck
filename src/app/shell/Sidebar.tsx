@@ -3272,6 +3272,8 @@ function SidebarComponent({
     </aside>
   );
 
+  // The Projects rail and the Workspace panel share one column, Projects on top.
+  const stacked = railVisible && sidebarVisible && !inset && !compactRailVisible && !settingsOpen;
   const rails = (
     <>
       {compactRailVisible ? (
@@ -3314,7 +3316,7 @@ function SidebarComponent({
           visible={railVisible}
           headerless={inset}
           // In Settings the inset sidebar's width carries over.
-          sharedWidth={inset ? railSharedWidth : undefined}
+          sharedWidth={inset || stacked ? railSharedWidth : undefined}
           cwd={cwd}
           recents={recents}
           inboxUnseen={inboxUnseen}
@@ -3362,8 +3364,27 @@ function SidebarComponent({
           : "hidden"
       }`}
     >
-      {rails}
-      {sidebarVisible ? sidebarContent : null}
+      {/* Stacked: one column, the Projects rail on top (its list scrolls past
+          ~45%) and the whole Workspace panel below, both at the sidebar's
+          width. The wrappers stay in the tree either way (display: contents
+          when side by side), so toggling never remounts the rail or the
+          sessions list and both keep their scroll. */}
+      <div className={stacked ? "flex h-full min-h-0 flex-col" : "contents"}>
+        <div
+          className={
+            stacked
+              ? "flex max-h-[45%] min-h-0 shrink-0 flex-col [&>nav]:min-h-0 [&>nav]:shrink [&>nav]:border-b [&>nav]:border-r"
+              : "contents"
+          }
+        >
+          {rails}
+        </div>
+        {sidebarVisible ? (
+          <div className={stacked ? "flex min-h-0 flex-1" : "contents"}>
+            {sidebarContent}
+          </div>
+        ) : null}
+      </div>
       {paneHost?.host && paneTab
         ? createPortal(
             <RightPanel
