@@ -198,6 +198,83 @@ const fixtureInvoke = async (
       binary: false,
       tooLarge: false,
     };
+  // Sidebar B: commits, their stats and the remote behind the project.
+  if (command === "git_history") {
+    const sha = (n: number) => n.toString(16).padStart(40, "0");
+    const day = 86_400;
+    return {
+      head: sha(1),
+      commits: Array.from({ length: 45 }, (_, index) => ({
+        sha: sha(index + 1),
+        shortSha: sha(index + 1).slice(-7),
+        parents: [sha(index + 2)],
+        author: index % 3 ? "Ravi" : "Fixture author",
+        timestamp: 1_765_000_000 - Math.floor(index / 2) * day - index * 600,
+        subject:
+          index === 2
+            ? "A very long commit subject that keeps going well past the width of the sidebar so it has to truncate"
+            : `Fixture commit ${index + 1}`,
+        refs: index === 0 ? [{ name: "main", kind: "local" }] : [],
+        head: index === 0,
+      })),
+    };
+  }
+  if (command === "git_commit_stats")
+    return (args.shas as string[]).map((sha, index) => ({
+      sha,
+      additions: index % 4 === 3 ? 0 : 12 * (index + 1),
+      deletions: index % 5 === 4 ? 0 : 3 + index,
+    }));
+  if (command === "git_remote_urls")
+    return params.get("remote") === "none"
+      ? []
+      : [params.get("remote") ?? "git@bitbucket.org:team/project.git"];
+  if (command === "git_commit_message")
+    return "Fixture commit 1\n\nExplains why the fixture changed.\nSecond line.";
+  if (command === "git_commit_files")
+    return [
+      { ...filesFor(cwd)[0], path: `${cwd}/server/api.ts`, relative: "server/api.ts", name: "api.ts", additions: 12, deletions: 3 },
+      { ...filesFor(cwd)[0], path: `${cwd}/server/api.test.ts`, relative: "server/api.test.ts", name: "api.test.ts", additions: 6, deletions: 1 },
+      { ...filesFor(cwd)[0], path: `${cwd}/portal/Banner.tsx`, relative: "portal/Banner.tsx", name: "Banner.tsx", status: "added", additions: 31, deletions: 0 },
+    ];
+  if (command === "git_commit_file_diff")
+    return {
+      ...filesFor(cwd)[0],
+      original: source,
+      current: source.replace("value10 = 10", "value10 = 11").replace("value40 = 40", "value40 = 41"),
+      binary: false,
+      tooLarge: false,
+    };
+  if (/^(linear|jira|gitlab|azure_devops|bitbucket)_status$/.test(command))
+    return { connected: false };
+  if (command === "git_github_repositories") return ["team/project"];
+  if (command === "git_github_status")
+    return { connected: true, installed: true, authenticated: true };
+  if (command === "git_github_work_items")
+    return args.kind === "pr" && !params.has("noPrs")
+      ? Array.from({ length: 24 }, (_, index) => ({
+          kind: "pr",
+          number: 14 + index,
+          title:
+            index === 1
+              ? "Fix session validity on refresh, and a title long enough that it must truncate in the sidebar"
+              : `Pull request ${14 + index}`,
+          url: `https://github.com/team/project/pull/${14 + index}`,
+          state: "open",
+          updatedAt: new Date(Date.now() - index * 3_600_000).toISOString(),
+          labels: [],
+          assignees: [],
+          draft: index === 2,
+          repo: "team/project",
+        }))
+      : [];
+  if (command === "git_github_work_item_details")
+    return {
+      body: "Adds the session-expiry banner.",
+      author: "fixture-dev",
+      baseRefName: "main",
+      headRefName: `feature/portal-${args.number}`,
+    };
   if (command === "resource_usage")
     return { cpuPercent: 20, memoryPressure: 1 };
   if (command === "list_skills") return [];
