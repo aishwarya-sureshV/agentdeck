@@ -28,6 +28,7 @@ function workItem(repo: string, kind: GithubTaskKind) {
 describe.each([
   { provider: "gitlab", commandPrefix: "gitlab" },
   { provider: "azuredevops", commandPrefix: "azure_devops" },
+  { provider: "bitbucket", commandPrefix: "bitbucket" },
 ] as const)("$provider inbox fetching", ({ provider, commandPrefix }) => {
   const list = vi.fn(async ({ kind }: { kind: GithubTaskKind }) => [
     workItem("", kind),
@@ -56,7 +57,8 @@ describe.each([
         command === "linear_status" ||
         command === "jira_status" ||
         command === "gitlab_status" ||
-        command === "azure_devops_status"
+        command === "azure_devops_status" ||
+        command === "bitbucket_status"
       ) {
         return { connected: false };
       }

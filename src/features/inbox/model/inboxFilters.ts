@@ -6,7 +6,10 @@ import {
   type InboxProvider,
 } from "./githubTasks";
 import { normalizeProjectPath } from "../../projects/model/recents";
-import { timeFilterStart, type SessionTimeFilter } from "../../sessions/model/sessionFilters";
+import {
+  timeFilterStart,
+  type SessionTimeFilter,
+} from "../../sessions/model/sessionFilters";
 
 export type InboxTimeFilter = SessionTimeFilter;
 
@@ -70,6 +73,7 @@ export const INBOX_SOURCE_LABELS: Record<InboxSource, string> = {
   jira: "Jira",
   gitlab: "GitLab",
   azuredevops: "ADO",
+  bitbucket: "Bitbucket",
 };
 
 export function visibleInboxSources(
@@ -81,6 +85,7 @@ export function visibleInboxSources(
   if (connections.jira !== false) sources.push("jira");
   if (connections.gitlab !== false) sources.push("gitlab");
   if (connections.azuredevops !== false) sources.push("azuredevops");
+  if (connections.bitbucket !== false) sources.push("bitbucket");
   return sources;
 }
 
@@ -93,6 +98,7 @@ export function connectableInboxSources(
   if (connections.jira === false) sources.push("jira");
   if (connections.gitlab === false) sources.push("gitlab");
   if (connections.azuredevops === false) sources.push("azuredevops");
+  if (connections.bitbucket === false) sources.push("bitbucket");
   return sources;
 }
 
@@ -119,6 +125,7 @@ const UNKNOWN_CONNECTIONS: InboxSourceConnections = {
   jira: null,
   gitlab: null,
   azuredevops: null,
+  bitbucket: null,
 };
 
 export function loadInboxSource(): InboxSource {
@@ -127,7 +134,8 @@ export function loadInboxSource(): InboxSource {
     return raw === "linear" ||
       raw === "jira" ||
       raw === "gitlab" ||
-      raw === "azuredevops"
+      raw === "azuredevops" ||
+      raw === "bitbucket"
       ? raw
       : "github";
   } catch {
@@ -163,6 +171,7 @@ export function loadInboxConnections(): InboxSourceConnections {
       jira: connectFlag(record.jira),
       gitlab: connectFlag(record.gitlab),
       azuredevops: connectFlag(record.azuredevops),
+      bitbucket: connectFlag(record.bitbucket),
     };
   } catch {
     return UNKNOWN_CONNECTIONS;
@@ -376,7 +385,10 @@ export function applyInboxFilters(
   const scoped = source ? filterInboxByProvider(items, source) : [...items];
   const hiddenProjects =
     isTrackerSource(source) ||
-    ((source === "gitlab" || source === "azuredevops") && filters.assignedToMe)
+    ((source === "gitlab" ||
+      source === "azuredevops" ||
+      source === "bitbucket") &&
+      filters.assignedToMe)
       ? []
       : filters.hiddenProjects;
   const hiddenKinds = isTrackerSource(source) ? [] : filters.hiddenKinds;

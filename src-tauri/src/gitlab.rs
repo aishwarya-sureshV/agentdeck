@@ -708,7 +708,7 @@ fn gitlab_diff_block(row: &Value, old_path: &str, new_path: &str, diff: &str) ->
     block
 }
 
-fn diff_counts(diff: &str) -> (i64, i64) {
+pub(crate) fn diff_counts(diff: &str) -> (i64, i64) {
     let mut additions = 0;
     let mut deletions = 0;
     for line in diff.lines() {
@@ -938,7 +938,7 @@ fn normalize_gitlab_url(raw: &str) -> Result<String, String> {
     Ok(normalized.trim_end_matches('/').to_string())
 }
 
-fn encode_path_component(value: &str) -> String {
+pub(crate) fn encode_path_component(value: &str) -> String {
     let mut encoded = String::new();
     for byte in value.as_bytes() {
         if byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'_' | b'.' | b'~') {
@@ -1014,7 +1014,7 @@ fn configured_remote(url: &str) -> Option<ConfiguredRemote> {
     })
 }
 
-fn remote_authority_path(remote: &str) -> Option<(String, String)> {
+pub(crate) fn remote_authority_path(remote: &str) -> Option<(String, String)> {
     let remote = remote.trim();
     if let Some((_, rest)) = remote.split_once("://") {
         let (authority, path) = rest.split_once('/')?;
@@ -1026,7 +1026,7 @@ fn remote_authority_path(remote: &str) -> Option<(String, String)> {
     Some((authority, path.to_string()))
 }
 
-fn host_without_port(authority: &str) -> String {
+pub(crate) fn host_without_port(authority: &str) -> String {
     let authority = authority.trim().to_ascii_lowercase();
     if authority.starts_with('[') {
         return authority
@@ -1042,7 +1042,7 @@ fn host_without_port(authority: &str) -> String {
         .to_string()
 }
 
-fn valid_project_path(path: &str) -> bool {
+pub(crate) fn valid_project_path(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     parts.len() >= 2
         && parts.iter().all(|part| {
@@ -1103,7 +1103,7 @@ fn delete_config(app: &AppHandle) -> Result<(), String> {
     }
 }
 
-fn write_secret_file(path: &Path, value: &str) -> Result<(), String> {
+pub(crate) fn write_secret_file(path: &Path, value: &str) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::io::Write;

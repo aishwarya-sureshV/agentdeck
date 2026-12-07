@@ -43,6 +43,7 @@ import {
 import { Popover } from "../../../shared/ui/Popover";
 import { SecondaryButton } from "../../../shared/ui/SecondaryButton";
 import { JiraSettings } from "./JiraSettings";
+import { BitbucketSettings } from "./BitbucketSettings";
 import { GradientBlurBackground } from "./GradientBlurBackground";
 import { McpSettings } from "./McpSettings";
 import { InboxProviderMark } from "../../inbox/ui/InboxProviderMark";
@@ -1339,6 +1340,22 @@ function InboxPage({
       </Group>
 
       <Group
+        id="bitbucket"
+        title={
+          <span className="flex items-center gap-2">
+            <InboxProviderMark
+              provider="bitbucket"
+              className="size-4 shrink-0"
+            />
+            Bitbucket
+          </span>
+        }
+        description="Pull requests from Bitbucket Cloud or Data Center."
+      >
+        <BitbucketSettings />
+      </Group>
+
+      <Group
         id="azuredevops"
         title={
           <span className="flex items-center gap-2">
@@ -1383,7 +1400,7 @@ function InboxPage({
   );
 }
 
-function GithubSettings() {
+export function GithubSettings() {
   const [status, setStatus] = useState<GithubStatus | null>(null);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -2266,9 +2283,15 @@ function CodeColorsRow({ dark }: { dark: boolean }) {
               label: theme.label,
               icon: (
                 <span className="flex gap-0.5" aria-hidden="true">
-                  {[palette.keyword, palette.callable, palette.string].map((color) => (
-                    <span key={color} className="size-2 rounded-full" style={{ background: color }} />
-                  ))}
+                  {[palette.keyword, palette.callable, palette.string].map(
+                    (color) => (
+                      <span
+                        key={color}
+                        className="size-2 rounded-full"
+                        style={{ background: color }}
+                      />
+                    ),
+                  )}
                 </span>
               ),
             };

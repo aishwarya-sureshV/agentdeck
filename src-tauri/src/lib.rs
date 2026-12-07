@@ -18,6 +18,7 @@ mod devin_config;
 mod devin_usage;
 mod external_editor;
 mod fs;
+mod bitbucket;
 mod gitlab;
 mod harness;
 mod harness_updates;
@@ -413,6 +414,15 @@ pub fn run() {
             fs::git_github_pr_checks,
             fs::git_github_check_details,
             inbox_media::fetch_inbox_media,
+            bitbucket::bitbucket_status,
+            bitbucket::bitbucket_set_config,
+            bitbucket::bitbucket_repo,
+            bitbucket::bitbucket_list_work_items,
+            bitbucket::bitbucket_list_todos,
+            bitbucket::bitbucket_work_item_details,
+            bitbucket::bitbucket_work_item_thread,
+            bitbucket::bitbucket_work_item_comment,
+            bitbucket::bitbucket_pr_diff,
             gitlab::gitlab_status,
             gitlab::gitlab_set_config,
             gitlab::gitlab_repo,

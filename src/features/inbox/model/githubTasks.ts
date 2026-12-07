@@ -34,6 +34,13 @@ import {
   type AzureDevOpsWorkItem,
 } from "./azureDevOps";
 import {
+  bitbucketConnected,
+  bitbucketRepo,
+  clearBitbucketCache,
+  listBitbucketTodos,
+  listBitbucketWorkItems,
+} from "./bitbucket";
+import {
   collectRailProjects,
   normalizeProjectPath,
   sameProjectPath,
@@ -73,7 +80,7 @@ export type GithubWorkItem = {
 };
 
 export type InboxProvider =
-  "github" | "linear" | "jira" | "gitlab" | "azuredevops";
+  "github" | "linear" | "jira" | "gitlab" | "azuredevops" | "bitbucket";
 
 export type InboxItem = Omit<GithubWorkItem, "kind"> & {
   kind: InboxKind;
@@ -228,6 +235,7 @@ export function clearInboxCache() {
   prDiffInflight.clear();
   clearGitlabCache();
   clearAzureDevOpsCache();
+  clearBitbucketCache();
 }
 
 export function inboxListCacheKey(
@@ -634,6 +642,8 @@ export function gitlabAttentionLabel(reason: string): string {
       return "Access requested";
     case "marked":
       return "Added to your to-dos";
+    case "authored":
+      return "Your pull request";
     default:
       return action
         .split("_")
@@ -814,6 +824,18 @@ async function fetchInboxItems(
     if (azuredevops.error) errors.azuredevops = azuredevops.error;
   }
 
+  let bitbucketItems: InboxItem[] = [];
+  if ((await bitbucketConnected()).connected) {
+    const bitbucket = await fetchRepositoryInboxItems(
+      "bitbucket",
+      unique,
+      query,
+      preferredPaths,
+    );
+    bitbucketItems = bitbucket.items;
+    if (bitbucket.error) errors.bitbucket = bitbucket.error;
+  }
+
   return {
     items: dedupeInboxItems(
       [
@@ -822,6 +844,7 @@ async function fetchInboxItems(
         ...jiraItems,
         ...gitlabItems,
         ...azureDevOpsItems,
+        ...bitbucketItems,
       ],
       preferredPaths,
     ),
@@ -830,7 +853,7 @@ async function fetchInboxItems(
 }
 
 async function fetchRepositoryInboxItems(
-  provider: "gitlab" | "azuredevops",
+  provider: "gitlab" | "azuredevops" | "bitbucket",
   projects: readonly { path: string }[],
   query: InboxQuery,
   preferredPaths: readonly string[],
@@ -843,12 +866,19 @@ async function fetchRepositoryInboxItems(
           listWorkItems: listGitlabWorkItems,
           toInboxItem: gitlabWorkItemToInboxItem,
         }
-      : {
-          findRepo: azureDevOpsRepo,
-          listTodos: listAzureDevOpsTodos,
-          listWorkItems: listAzureDevOpsWorkItems,
-          toInboxItem: azureDevOpsWorkItemToInboxItem,
-        };
+      : provider === "bitbucket"
+        ? {
+            findRepo: bitbucketRepo,
+            listTodos: listBitbucketTodos,
+            listWorkItems: listBitbucketWorkItems,
+            toInboxItem: bitbucketWorkItemToInboxItem,
+          }
+        : {
+            findRepo: azureDevOpsRepo,
+            listTodos: listAzureDevOpsTodos,
+            listWorkItems: listAzureDevOpsWorkItems,
+            toInboxItem: azureDevOpsWorkItemToInboxItem,
+          };
   const resolved = await Promise.all(
     projects.map(async (project) => {
       try {
@@ -991,6 +1021,19 @@ function gitlabWorkItemToInboxItem(
   return {
     ...item,
     provider: "gitlab",
+    repo: item.repo || repo,
+    projectPath,
+  };
+}
+
+function bitbucketWorkItemToInboxItem(
+  item: GitlabWorkItem,
+  projectPath: string,
+  repo: string,
+): InboxItem {
+  return {
+    ...item,
+    provider: "bitbucket",
     repo: item.repo || repo,
     projectPath,
   };
@@ -1244,7 +1287,9 @@ export function inboxStartDraft(item: InboxItem, body?: string): string {
       ? "GitLab"
       : item.provider === "azuredevops"
         ? "ADO"
-        : "GitHub";
+        : item.provider === "bitbucket"
+          ? "Bitbucket"
+          : "GitHub";
   const providerKind =
     item.provider === "gitlab" && item.kind === "pr" ? "merge request" : kind;
   const title =

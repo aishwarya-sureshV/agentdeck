@@ -134,7 +134,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     description:
       "Manage Inbox services and notification preferences for each project.",
     keywords:
-      "github gitlab linear jira atlassian azure devops connect token integration",
+      "github gitlab bitbucket linear jira atlassian azure devops connect token integration",
   },
   {
     id: "archive",
@@ -501,6 +501,12 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     section: "inbox",
     label: "GitLab",
     keywords: "token self-managed merge request connect",
+  },
+  {
+    id: "bitbucket",
+    section: "inbox",
+    label: "Bitbucket",
+    keywords: "atlassian cloud data center api token pull request connect",
   },
   {
     id: "azuredevops",

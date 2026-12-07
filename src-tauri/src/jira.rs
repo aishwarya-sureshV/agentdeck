@@ -910,6 +910,12 @@ fn read_config(app: &AppHandle) -> Result<Option<JiraConfig>, String> {
     }
 }
 
+/// Email and API token of the connected Atlassian account, for Bitbucket's
+/// "Use my Jira account".
+pub(crate) fn jira_credentials(app: &AppHandle) -> Result<Option<(String, String)>, String> {
+    Ok(read_config(app)?.map(|config| (config.email, config.token)))
+}
+
 fn require_config(app: &AppHandle) -> Result<JiraConfig, String> {
     read_config(app)?.ok_or_else(|| "Connect Jira in Settings".to_string())
 }
