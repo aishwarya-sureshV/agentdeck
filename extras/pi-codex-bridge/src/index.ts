@@ -208,6 +208,9 @@ export default async function (pi: ExtensionAPI) {
     syncTools(ctx);
     if (state.startError && ctx.hasUI) ctx.ui.notify(`Codex bridge: ${state.startError}`, "warning");
   });
+  pi.on("thinking_level_select", async () => {
+    state.effortChosen = true;
+  });
   pi.on("model_select", async (e: any, ctx: ExtensionContext) => {
     syncTools(ctx, e.model?.provider);
     if (e.model?.provider !== PROVIDER) {

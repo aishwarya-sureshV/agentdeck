@@ -119,6 +119,8 @@ function initialState() { return {
   pendingThread: undefined as string | undefined,
   /** Model id for the session /threads is opening: pi starts new sessions on its default model. */
   openOnModel: undefined as string | undefined,
+  /** Set once you pick a thinking level in pi; until then Codex uses its own config (model_reasoning_effort). */
+  effortChosen: false,
   itemListeners: new Set<(id: string) => void>(),
   /** A turn Codex started by itself (goal continuation); the next pi run adopts it. */
   spontaneous: undefined as ActiveTurn | undefined,
@@ -249,7 +251,8 @@ async function startTurn(model: Model<any>, context: TranscriptContext, options?
     state.lastTurn.set(threadId, turn.turnId);
     return turn;
   }
-  const effort = options?.reasoning ? EFFORT[options.reasoning] : undefined;
+  // pi always passes its default thinking level; sending it would override ~/.codex/config.toml on every turn.
+  const effort = state.effortChosen && options?.reasoning ? EFFORT[options.reasoning] : undefined;
   const plan = state.planMode;
   state.planProposed = false;
   const res = await state.server.request("turn/start", {
@@ -257,6 +260,8 @@ async function startTurn(model: Model<any>, context: TranscriptContext, options?
     input: userInput(context, fresh ? priorTranscript(context) : ""),
     model: model.id,
     effort,
+    // Codex's own default: stream reasoning summaries, so the thinking line shows what it's doing instead of going quiet.
+    summary: "auto",
     approvalPolicy: plan ? "never" : state.mode.approvalPolicy,
     sandboxPolicy: plan ? { type: "readOnly", networkAccess: false } : sandboxPolicy(state.mode.sandbox, ctx.cwd),
     collaborationMode: { mode: plan ? "plan" : "default", settings: { model: model.id, reasoning_effort: effort ?? null, developer_instructions: null } },
