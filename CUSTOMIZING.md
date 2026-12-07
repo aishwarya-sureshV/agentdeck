@@ -104,6 +104,20 @@ repo. To get the same setup:
   Updating the extension undoes it; apply it again afterwards.
 - **Pi: Claude-style input (soft grey line above and below), one-row footer (model name and live tok/s only), wrapping tool calls.** After the
   tool-colors patch, apply `extras/pi-open-tui-layout.patch` the same way.
+- **Pi: tok/s next to the model, no line after each turn.** After the layout
+  patch, apply `extras/pi-open-tui-tps.patch` the same way. While a turn runs the
+  footer shows live `~N tok/s`; afterwards it shows the speed of the last model
+  response (not the turn average). The open-tui **TPS** setting switches it. To drop
+  the "TPS … | ✓ 5.3s" line after each turn, set `"telemetry": { "enabled": false }`
+  in `~/.pi/agent/open-tui.json`.
+- **Pi: the real Codex harness inside pi.** Install `extras/pi-codex-bridge`
+  (needs the `codex` CLI, signed in), then pick a **(Codex)** model with `/model`:
+
+  ```bash
+  pi install /path/to/agentdeck/extras/pi-codex-bridge
+  ```
+
+  See [its README](extras/pi-codex-bridge/README.md) for commands and what maps to what.
 - **Pi: bold green and purple, a bullet before each reply, compact sent
   messages.** These edit Pi's own bundle, so they come as a script:
 

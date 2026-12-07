@@ -109,6 +109,19 @@ no hot reload. The release app saves changes to your installed MonoCode data.
 See the [native guide](docs/native/README.md) for prerequisites, build output,
 checks and preview limitations.
 
+## Pi extras
+
+`extras/` holds my own versions of pi add-ons: the [Codex bridge](extras/pi-codex-bridge/README.md)
+(runs the real Codex harness inside pi) and patches for pi's look. They are inspired by these projects
+and changed for AgentDeck; they are not affiliated with or endorsed by them:
+
+- [pi-open-tui](https://github.com/OldSuns/pi-open-tui) by OldSuns (MIT): footer, input, tool colours, tok/s
+- [rpiv-todo](https://github.com/buihongduc132/rpiv-todo) by buihongduc132 (MIT): todo list look
+- [pi](https://github.com/earendil-works/pi) by Earendil Works: core look
+- [openai/codex](https://github.com/openai/codex) (Apache-2.0): the Codex bridge talks to its `codex app-server`
+
+See [CUSTOMIZING.md](CUSTOMIZING.md) for how to apply them.
+
 ## Contributors
 
 Thanks to everyone who contributes to MonoCode!

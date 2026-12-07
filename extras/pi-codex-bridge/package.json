@@ -1,0 +1,20 @@
+{
+  "name": "pi-codex-bridge",
+  "version": "0.1.0",
+  "description": "Run the real Codex harness (codex app-server) inside pi's terminal UI.",
+  "type": "module",
+  "keywords": ["pi-package"],
+  "license": "MIT",
+  "pi": {
+    "extensions": ["./src/index.ts"]
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  }
+}

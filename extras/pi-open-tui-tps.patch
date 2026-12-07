@@ -1,0 +1,88 @@
+diff -ru a/extensions/open-tui/footer.ts b/extensions/open-tui/footer.ts
+--- a/extensions/open-tui/footer.ts
++++ b/extensions/open-tui/footer.ts
+@@ -255,6 +255,7 @@
+ 	setRequestRender: (fn: (() => void) | undefined) => void;
+ 	scheduleGitRefresh: () => void;
+ 	getLiveTps?: () => LiveTps | null;
++	getLastTurnTps?: () => number | null;
+ 	getExtensionSegments?: () => readonly RegisteredFooterSegment[];
+ 	canEmbedInEditor?: () => boolean;
+ }
+@@ -393,6 +394,7 @@
+ 	footerData: FooterDataLike,
+ 	width: number,
+ 	getLiveTps: () => LiveTps | null,
++	getLastTurnTps: () => number | null,
+ 	getExtensionSegments: () => readonly RegisteredFooterSegment[],
+ ): { mainLines: string[]; inlineLines: InlineFooterLines; extensionLines: string[] } {
+ 	if (width <= 0) {
+@@ -536,8 +538,14 @@
+ 		?? fitRowSides(inlineTopLeftParts, inlineTopRightParts, width, theme, inlineSeparator, inlineSeparator, "input");
+ 
+ 	const modelParts: string[] = [];
+-	// local patch: model name only
++	// local patch: model name only, then tok/s (live while working, else the last message's) behind the TPS setting
+ 	modelParts.push(theme.fg("text", meta.model));
++	if (config.telemetry.tps) {
++		const live = state.workingSince !== undefined ? getLiveTps() : null;
++		const last = getLastTurnTps();
++		if (live) modelParts.push(theme.fg(live.stale ? "dim" : "accent", `~${Math.round(live.tps)} tok/s`));
++		else if (last !== null) modelParts.push(theme.fg("dim", `${last.toFixed(1)} tok/s`));
++	}
+ 	const modelBlock = modelParts.join(theme.fg("dim", " · "));
+ 	const stats = renderStatsSegments(theme, totals, glyphs, segments);
+ 	const statsBlock = [stats.tokens, stats.cost].filter(Boolean).join(` ${theme.fg("dim", "|")} `);
+@@ -591,6 +599,7 @@
+ 			footerData,
+ 			width,
+ 			hooks.getLiveTps ?? (() => null),
++			hooks.getLastTurnTps ?? (() => null),
+ 			hooks.getExtensionSegments ?? (() => []),
+ 		);
+ 
+diff -ru a/extensions/open-tui/index.ts b/extensions/open-tui/index.ts
+--- a/extensions/open-tui/index.ts
++++ b/extensions/open-tui/index.ts
+@@ -130,6 +130,7 @@
+ 						scheduleGitRefresh(ctx, true);
+ 					},
+ 					getLiveTps: () => turnTelemetry.getLiveTps(),
++					getLastTurnTps: () => turnTelemetry.getLastMessageTps(), // local patch
+ 					getExtensionSegments: footerSegments.getSegments,
+ 					canEmbedInEditor: () => editor?.isFramed() ?? false,
+ 				},
+diff -ru a/extensions/open-tui/telemetry.ts b/extensions/open-tui/telemetry.ts
+--- a/extensions/open-tui/telemetry.ts
++++ b/extensions/open-tui/telemetry.ts
+@@ -93,6 +93,8 @@
+ 	private agentStartMs: number | null = null;
+ 	private agentTurns: TurnTelemetry[] = [];
+ 	private lastLiveTps: number | null = null;
++	// local patch: rate of the last streamed message alone (first to last token), kept across runs
++	private lastMessageTps: number | null = null;
+ 
+ 	constructor(now: () => number = () => performance.now()) {
+ 		this.now = now;
+@@ -102,6 +104,10 @@
+ 	 * Estimated output rate of the streaming message over the trailing window.
+ 	 * Between messages of a run (tools, TTFT) the last rate is kept as `stale`.
+ 	 */
++	getLastMessageTps(): number | null {
++		return this.lastMessageTps;
++	}
++
+ 	getLiveTps(): LiveTps | null {
+ 		const tps = this.windowTps();
+ 		if (tps !== null) return { tps, stale: false };
+@@ -223,6 +229,10 @@
+ 				turn.firstTokenMs ??= endMs;
+ 			}
+ 			this.lastLiveTps = this.windowTps() ?? this.lastLiveTps;
++			const tokens = finiteOrZero(message.usage?.output) || current.estimatedTokens;
++			const ms = current.firstOutputMs === null ? 0 : endMs - current.firstOutputMs;
++			// A message that arrives in one burst has no measurable rate; keep the previous one.
++			if (tokens > 0 && ms >= 50) this.lastMessageTps = round(tokens / (ms / 1000), 1);
+ 			turn.currentMessage = null;
+ 		}
+ 		turn.messages.push(message);
