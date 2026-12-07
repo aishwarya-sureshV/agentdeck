@@ -123,7 +123,7 @@ async function loadModels(cwd: string) {
     .filter((m: any) => !m.hidden && !seen.has(m.model ?? m.id) && seen.add(m.model ?? m.id))
     .map((m: any) => ({
       id: m.model ?? m.id,
-      name: `${m.displayName ?? m.id} (Codex)`,
+      name: `${m.displayName ?? m.id} (Codex harness)`,
       reasoning: (m.supportedReasoningEfforts ?? []).length > 0,
       input: (m.inputModalities ?? ["text"]).filter((x: string) => x === "text" || x === "image"),
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -190,6 +190,11 @@ export default async function (pi: ExtensionAPI) {
 
   pi.on("session_start", async (_e: any, ctx: ExtensionContext) => {
     state.ctx = ctx;
+    if (state.openOnModel) {
+      const target = ctx.modelRegistry.find(PROVIDER, state.openOnModel);
+      state.openOnModel = undefined;
+      if (target && !isCodex(ctx)) await pi.setModel(target);
+    }
     state.threadId = branchAnchor(ctx)?.threadId;
     state.active = undefined;
     state.plan = undefined;
@@ -267,9 +272,23 @@ export default async function (pi: ExtensionAPI) {
   registerCommands(pi);
 }
 
-function needCodex(ctx: ExtensionContext): boolean {
+/**
+ * Codex commands need a Codex-harness model. pi's own `openai-codex` provider offers the same models
+ * on pi's harness, so offer to switch to the matching one here (same id when there is one) and go on.
+ */
+async function needCodex(pi: ExtensionAPI, ctx: ExtensionContext): Promise<boolean> {
   if (isCodex(ctx)) return true;
-  ctx.ui.notify("Select a Codex model first (/model → Codex)", "warning");
+  const all = ctx.modelRegistry.getAll().filter((m) => m.provider === PROVIDER);
+  const target = (ctx.model && all.find((m) => m.id === ctx.model!.id)) ?? all[0];
+  if (!target) {
+    ctx.ui.notify("Codex isn't available. Is the codex CLI installed and signed in? (codex login status)", "error");
+    return false;
+  }
+  const current = ctx.model ? `${ctx.model.name ?? ctx.model.id} on ${ctx.model.provider}` : "no model";
+  const ok = await ctx.ui.confirm("Switch to the Codex harness?", `This command runs on Codex's own harness. You're on ${current}, which uses pi's harness. Switch to ${target.name}?`);
+  if (!ok) return false;
+  if (await pi.setModel(target)) return true;
+  ctx.ui.notify(`Couldn't switch to ${target.name}`, "error");
   return false;
 }
 
@@ -279,7 +298,7 @@ function registerCommands(pi: ExtensionAPI) {
   pi.registerCommand("codex-compact", {
     description: "Codex: compact the conversation now (Codex also compacts on its own when full)",
     handler: async (_args: string, ctx: ExtensionCommandContext) => {
-      if (!needCodex(ctx)) return;
+      if (!(await needCodex(pi, ctx))) return;
       if (!state.threadId) return ctx.ui.notify("Nothing to compact yet", "info");
       await state.server.request("thread/compact/start", { threadId: state.threadId });
       ctx.ui.notify("Codex is compacting the conversation", "info");
@@ -289,7 +308,7 @@ function registerCommands(pi: ExtensionAPI) {
   pi.registerCommand("plan", {
     description: "Codex: toggle Plan mode (read-only; Codex proposes a plan before changing anything)",
     handler: async (args: string, ctx: ExtensionCommandContext) => {
-      if (!needCodex(ctx)) return;
+      if (!(await needCodex(pi, ctx))) return;
       state.planMode = args.trim() === "off" ? false : args.trim() === "on" ? true : !state.planMode;
       renderStatus();
       ctx.ui.notify(state.planMode ? "Plan mode on — Codex reads and plans, but changes nothing" : "Plan mode off", "info");
@@ -314,7 +333,7 @@ function registerCommands(pi: ExtensionAPI) {
   pi.registerCommand("review", {
     description: "Codex: review changes (uncommitted, branch, commit or custom)",
     handler: async (args: string, ctx: ExtensionCommandContext) => {
-      if (!needCodex(ctx)) return;
+      if (!(await needCodex(pi, ctx))) return;
       const choice = args.trim()
         ? "Custom review instructions"
         : await ctx.ui.select("Review", ["Review uncommitted changes", "Review against a base branch", "Review a commit", "Custom review instructions"]);
@@ -349,7 +368,7 @@ function registerCommands(pi: ExtensionAPI) {
     description: "Codex: set, show, pause, resume or clear the thread goal",
     getArgumentCompletions: (p: string) => ["pause", "resume", "clear"].filter((x) => x.startsWith(p)).map((value) => ({ value, label: value })),
     handler: async (args: string, ctx: ExtensionCommandContext) => {
-      if (!needCodex(ctx)) return;
+      if (!(await needCodex(pi, ctx))) return;
       const { threadId } = await ensureThread(ctx, ctx.model!.id);
       state.threadId = threadId;
       const a = args.trim();
@@ -370,7 +389,7 @@ function registerCommands(pi: ExtensionAPI) {
   pi.registerCommand("agents", {
     description: "Codex: subagents of this thread — open one to read its transcript",
     handler: async (_args: string, ctx: ExtensionCommandContext) => {
-      if (!needCodex(ctx)) return;
+      if (!(await needCodex(pi, ctx))) return;
       const list = [...state.agents.values()];
       if (!list.length) return ctx.ui.notify("No subagents in this thread yet", "info");
       const theme = (ctx.ui as any).theme;
@@ -453,7 +472,11 @@ function registerCommands(pi: ExtensionAPI) {
       } else if (action === "Delete") {
         if (!(await ctx.ui.confirm("Delete thread", "Delete this Codex thread permanently? This cannot be undone."))) return;
         await state.server.request("thread/delete", { threadId });
-      } else return openThread(ctx, threadId);
+      } else {
+        // Listing and managing threads works from any model; continuing one needs the Codex harness.
+        if (!(await needCodex(pi, ctx))) return;
+        return openThread(ctx, threadId);
+      }
       ctx.ui.notify(`${action}d`, "info");
     },
   });
@@ -461,7 +484,7 @@ function registerCommands(pi: ExtensionAPI) {
   pi.registerCommand("revert", {
     description: "Codex: undo back to before an earlier turn (conversation and Codex's checkpoint)",
     handler: async (_args: string, ctx: ExtensionCommandContext) => {
-      if (!needCodex(ctx)) return;
+      if (!(await needCodex(pi, ctx))) return;
       const turns = revertTurns(ctx.sessionManager.getBranch() as any[], TURN_ENTRY);
       if (!turns.length) return ctx.ui.notify("No Codex turns to revert on this branch", "info");
       const labels = turns.map((t, i) => `${i + 1}. ${t.label}`).reverse();
@@ -512,6 +535,8 @@ async function openThread(ctx: ExtensionCommandContext, threadId: string) {
   // Read everything from ctx now: inside setup pi has already retired this ctx, and touching it fails the switch.
   const model = ctx.model;
   const cwd = ctx.cwd;
+  // pi starts the new session on its default model; session_start there puts it back on this Codex model.
+  state.openOnModel = model?.provider === PROVIDER ? model.id : undefined;
   await ctx.newSession({
     setup: async (sm: any) => {
       for (const turn of turns) {

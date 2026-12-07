@@ -117,6 +117,8 @@ function initialState() { return {
   pendingReview: undefined as any,
   /** Set by /codex-threads open: the next prompt continues this thread. */
   pendingThread: undefined as string | undefined,
+  /** Model id for the session /threads is opening: pi starts new sessions on its default model. */
+  openOnModel: undefined as string | undefined,
   itemListeners: new Set<(id: string) => void>(),
   /** A turn Codex started by itself (goal continuation); the next pi run adopts it. */
   spontaneous: undefined as ActiveTurn | undefined,

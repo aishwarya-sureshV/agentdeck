@@ -15,7 +15,9 @@ Runs the real Codex harness inside pi's terminal UI. Pi becomes the screen; `cod
 pi install /path/to/agentdeck/extras/pi-codex-bridge
 ```
 
-Then in pi: `/model` → pick a model marked **(Codex)**.
+Then in pi: `/model` → pick a model marked **(Codex harness)**.
+
+pi also ships its own `openai-codex` provider with the same model names: those run pi's harness, not Codex's. If you run a Codex command (`/goal`, `/plan`, `/review`, `/agents`, `/revert`, `/codex-compact`, or opening a thread from `/threads`) on one of those, the bridge offers to switch you to the same model on the Codex harness and then carries on.
 
 ### AgentDeck
 
@@ -66,6 +68,7 @@ Realtime voice, remote control, attestation, Windows sandbox setup.
 ```bash
 npm test                     # pure logic
 python3 test/live_rpc.py     # end to end against real Codex (uses your subscription)
+python3 test/live_switch.py  # every Codex command started from pi's own openai-codex model
 python3 test/tui_capture.py OUT && python3 test/make_replay.py OUT   # record the TUI, replay in xterm.js
 ```
 
