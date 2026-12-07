@@ -782,6 +782,10 @@ import {
   peekGitlabWorkItemDetails,
 } from "../features/inbox/model/gitlab";
 import {
+  bitbucketWorkItemDetails,
+  peekBitbucketWorkItemDetails,
+} from "../features/inbox/model/bitbucket";
+import {
   azureDevOpsWorkItemDetails,
   peekAzureDevOpsWorkItemDetails,
 } from "../features/inbox/model/azureDevOps";
@@ -862,6 +866,13 @@ const SearchView = lazySurface(
   async () => {
     const module = await import("../features/search/ui/SearchView");
     return { default: module.SearchView };
+  },
+  { suspense: false },
+);
+const AddProjectDialog = lazySurface(
+  async () => {
+    const module = await import("../features/projects/ui/AddProjectDialog");
+    return { default: module.AddProjectDialog };
   },
   { suspense: false },
 );
@@ -5029,7 +5040,12 @@ function Workspace({
                         item.number,
                       ))
                     ).body
-                  : undefined;
+                  : item.provider === "bitbucket" && item.kind === "pr"
+                    ? (
+                        peekBitbucketWorkItemDetails(item.repo, item.number) ??
+                        (await bitbucketWorkItemDetails(item.repo, item.number))
+                      ).body
+                    : undefined;
           session = {
             ...newDefaultSession(cwd),
             title: `Ask · ${item.title}`,
@@ -6614,10 +6630,14 @@ function Workspace({
     ],
   );
 
+  // One folder asks where its code lives first; several open straight away.
+  const [addProjectPath, setAddProjectPath] = useState<string | null>(null);
   const pickProject = useCallback(async () => {
     // Several folders can be taken at once; each opens as its own project, and
     // the last one selected ends up focused.
-    openProjects(await pickFolders());
+    const paths = await pickFolders();
+    if (paths.length === 1) setAddProjectPath(paths[0]);
+    else openProjects(paths);
   }, [openProjects]);
 
   const onPlaceSessionInFolder = useCallback(
@@ -14853,6 +14873,21 @@ function Workspace({
             <WhatsNewDialog
               version={whatsNewVersion}
               onClose={() => setWhatsNewVersion(null)}
+            />
+          ) : null}
+          {addProjectPath ? (
+            <AddProjectDialog
+              path={addProjectPath}
+              onChangeFolder={() => {
+                void pickFolders().then((paths) => {
+                  if (paths[0]) setAddProjectPath(paths[0]);
+                });
+              }}
+              onAdd={() => {
+                setAddProjectPath(null);
+                openProjects([addProjectPath]);
+              }}
+              onClose={() => setAddProjectPath(null)}
             />
           ) : null}
           {remoteProjectDialogOpen ? (
