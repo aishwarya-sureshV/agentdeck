@@ -70,7 +70,7 @@ Realtime voice, remote control, attestation, Windows sandbox setup.
 npm test                     # pure logic
 python3 test/live_rpc.py     # end to end against real Codex (uses your subscription)
 python3 test/live_switch.py  # every Codex command started from pi's own openai-codex model
-python3 test/tui_verify.py  # real TUI: folding, clicks, panel colour, tok/s, queued follow-up, /ps (needs pyte)
+python3 test/tui_verify.py  # real TUI: folding, clicks, Claude-style ⎿ output, tok/s, queued follow-up, /ps (needs pyte)
 python3 test/tui_capture.py OUT && python3 test/make_replay.py OUT   # record the TUI, replay in xterm.js
 ```
 

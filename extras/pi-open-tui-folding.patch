@@ -1,11 +1,17 @@
---- a/extensions/open-tui/tool-view.ts	2026-12-07 20:51:04
-+++ b/extensions/open-tui/tool-view.ts	2026-12-07 21:44:45
-@@ -6,6 +6,8 @@
+--- a/extensions/open-tui/tool-view.ts
++++ b/extensions/open-tui/tool-view.ts
+@@ -1,11 +1,13 @@
+ import { homedir } from "node:os";
+ import { isAbsolute, relative, sep } from "node:path";
+ import type { ExtensionAPI, SourceInfo, Theme, ThemeColor, ToolRenderers } from "@earendil-works/pi-coding-agent";
+-import { Box, type Component, getCapabilities, getImageDimensions, imageFallback, Spacer, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
++import { type Component, getCapabilities, getImageDimensions, imageFallback, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+ import type { ToolViewConfig } from "./config.ts";
  import type { IconGlyphs } from "./icons.ts";
  import { codeLines, prepareToolPreview } from "./tool-preview.ts";
  import { sanitizeStatus, stripAnsi } from "./utils.ts";
 +// AgentDeck: fold tool runs after a turn, click rows to expand them
-+import { gate, registerFolding, rowExpanded, trackRow, treeCall, treeResult } from "./folding.ts";
++import { gate, registerFolding, rowExpanded, trackRow } from "./folding.ts";
  
  
  type RenderCall = NonNullable<ToolRenderers["renderCall"]>;
@@ -21,16 +27,31 @@
  /** Arguments that best identify a call to a tool this view knows nothing else about. */
  const GENERIC_DETAIL_KEYS = ["command", "query", "sql", "pattern", "prompt", "task", "url", "path", "file_path"];
  const GENERIC_DETAIL_ARGS = 3;
-@@ -490,7 +497,7 @@
+@@ -42,9 +49,6 @@
+ 	nativeState: Record<string, unknown>;
+ 	nativeCall?: Component;
+ 	nativeResult?: Component;
+-	callCard?: Box;
+-	callCardBottom?: Spacer;
+-	resultCard?: Box;
+ 	hasResult?: boolean;
+ 	startedAt?: number;
+ 	pulse?: ReturnType<typeof setInterval>;
+@@ -490,12 +494,7 @@
  }
  
  function nativeContext(context: RenderContext, row: RowState, lastComponent: Component | undefined): RenderContext {
 -	return { ...context, state: row.nativeState, lastComponent };
+-}
+-
+-function statusBg(theme: Theme, context: RenderContext): (text: string) => string {
+-	const bg = context.isPartial ? "toolPendingBg" : context.isError ? "toolErrorBg" : "toolSuccessBg";
+-	return (text) => theme.bg(bg, text);
 +	return { ...context, expanded: rowExpanded(context.toolCallId, context.expanded), state: row.nativeState, lastComponent };
  }
  
- function statusBg(theme: Theme, context: RenderContext): (text: string) => string {
-@@ -535,7 +542,7 @@
+ function stopPulse(row: RowState): void {
+@@ -535,7 +534,7 @@
  	generic = false,
  	summarizeExtension = summarizeGeneric,
  ): ToolRenderers {
@@ -39,7 +60,7 @@
  	const isShell = !generic && (toolName === "bash" || toolName === "powershell");
  	const isCodemode = !generic && toolName === "codemode";
  	const isToolSearch = !generic && toolName === "tool_search";
-@@ -546,7 +553,8 @@
+@@ -546,7 +545,8 @@
  	const renderNativeResult: RenderResult | undefined = native?.renderResult
  		?? (lazyNative ? (result, _options, theme, context) => genericResult(result, theme, context) : undefined);
  	// Expanded rows hand off to Pi's own card so nothing is hidden.
@@ -49,17 +70,11 @@
  	// A generic row that was expanded skips hidden progress but still sees the call finish, for a renderer's own timers.
  	const feedCollapsedNative = (row: RowState, isPartial: boolean, isError: boolean) =>
  		row.nativeCall !== undefined && (!isPartial || isError);
-@@ -554,15 +562,23 @@
+@@ -554,15 +554,17 @@
  	return {
  		renderShell: "self",
  		renderCall(args, theme, context) {
 +			trackRow(context.toolCallId, context.invalidate);
-+			const treeArgs = (args ?? {}) as Args;
-+			treeCall(context.toolCallId, {
-+				label,
-+				detail: sanitizeStatus(generic ? genericDetail(treeArgs, context.cwd) : callDetail(toolName, treeArgs, context.cwd)),
-+				icon: () => glyphs().toolCall,
-+			});
 +			return gate(context.toolCallId, "call", ((): Component => {
  			const row = rowState(context);
  			// Keep native timers/edit state current; write rebuilds its full highlight cache only on expansion.
@@ -75,7 +90,28 @@
  				running.set(context.toolCallId, row);
  				if (!row.pulse) {
  					row.pulseBright = true;
-@@ -607,15 +623,28 @@
+@@ -575,19 +577,7 @@
+ 			} else {
+ 				stopPulse(row);
+ 			}
+-			if (showNative(context) && row.nativeCall) {
+-				if (nativeShell === "self") return row.nativeCall;
+-				// Recreate Pi's default card: top padding, call, then result (or bottom padding while pending).
+-				row.callCard ??= new Box(context.outputPad, 0);
+-				row.callCardBottom ??= new Spacer(1);
+-				row.callCard.setBgFn(statusBg(theme, context));
+-				row.callCard.setPaddingX(context.outputPad);
+-				row.callCard.clear();
+-				row.callCard.addChild(new Spacer(1));
+-				row.callCard.addChild(row.nativeCall);
+-				row.callCard.addChild(row.callCardBottom);
+-				return row.callCard;
+-			}
++			if (showNative(context) && row.nativeCall && nativeShell === "self") return row.nativeCall;
+ 			const color: ThemeColor = context.isError ? "error" : context.isPartial
+ 				? live && row.pulseBright !== false ? "accent" : "dim"
+ 				: "success";
+@@ -607,27 +597,32 @@
  				}
  				return [call];
  			}, theme, glyphs, !context.isPartial);
@@ -83,17 +119,6 @@
  		},
  
  		renderResult(result, options, theme, context) {
-+			// AgentDeck: what this call shows as a line in a tree of same-tool calls
-+			const treeArgs = (context.args ?? {}) as Args;
-+			const treeDuration = (isShell || lazyNative) && context.durationMs !== undefined ? ` · ${formatElapsed(context.durationMs)}` : "";
-+			treeResult(context.toolCallId, {
-+				partial: options.isPartial && !context.isError,
-+				error: context.isError,
-+				summary: () => context.isError ? summarizeError(generic ? "" : toolName, result, treeDuration)
-+					: generic ? summarizeExtension(result, treeDuration) : isCodemode ? summarizeCodemode(result, treeDuration)
-+						: summarizeResult(toolName, result, treeArgs) + treeDuration,
-+				body: () => (showNative(context) ? rowState(context).nativeResult : undefined),
-+			});
 +			return gate(context.toolCallId, "result", ((): Component => {
  			const row = rowState(context);
  			row.hasResult = true;
@@ -106,7 +131,31 @@
  			}
  			if (showNative(context) && row.nativeResult) {
  				if (nativeShell === "self") return row.nativeResult;
-@@ -678,6 +707,7 @@
+-				// The result now closes the card, so the call card drops its pending bottom padding.
+-				if (row.callCard && row.callCardBottom) row.callCard.removeChild(row.callCardBottom);
+-				row.resultCard ??= new Box(context.outputPad, 0);
+-				row.resultCard.setBgFn(statusBg(theme, context));
+-				row.resultCard.setPaddingX(context.outputPad);
+-				row.resultCard.clear();
+-				row.resultCard.addChild(row.nativeResult);
+-				row.resultCard.addChild(new Spacer(1));
+-				return row.resultCard;
++				// AgentDeck: Claude Code's expanded row: the output under the call, behind a ⎿ gutter
++				const native = row.nativeResult;
++				const outPad = " ".repeat(context.outputPad);
++				return lines((width, icons) => {
++					const gutter = `${outPad}  ${theme.fg("dim", icons.toolResult)}  `;
++					const indent = " ".repeat(visibleWidth(gutter));
++					const body = native.render(Math.max(10, width - visibleWidth(gutter))).slice(); // a copy: renders may be cached
++					while (body.length && !stripAnsi(body[0]!).trim()) body.shift();
++					while (body.length && !stripAnsi(body[body.length - 1]!).trim()) body.pop();
++					if (!body.length) body.push(theme.fg("dim", partial ? "Running…" : "(No output)"));
++					return body.map((line, i) => (i ? indent : gutter) + line);
++				}, theme, glyphs, false);
+ 			}
+ 			const pad = " ".repeat(context.outputPad);
+ 			const args = (context.args ?? {}) as Args;
+@@ -678,6 +673,7 @@
  					...(names ? [indent + theme.fg("toolOutput", names + (remaining ? ` · +${remaining} more (ctrl+o to expand)` : ""))] : []),
  					...(row.preview?.render(width, indent) ?? [])];
  			}, theme, glyphs, !partial);
@@ -114,7 +163,7 @@
  		},
  	};
  }
-@@ -690,6 +720,7 @@
+@@ -690,6 +686,7 @@
   */
  export function registerToolView(pi: ExtensionAPI, getView: () => ToolViewConfig, glyphs: () => IconGlyphs): void {
  	const running = new Map<string, RowState | undefined>();
@@ -122,18 +171,37 @@
  	pi.on("tool_execution_start", (event) => { running.set(event.toolCallId, undefined); });
  	pi.on("tool_execution_end", (event) => {
  		const row = running.get(event.toolCallId);
+--- a/extensions/open-tui/icons.ts
++++ b/extensions/open-tui/icons.ts
+@@ -63,7 +63,7 @@
+ 	renamed: "»",
+ 	deleted: "✘",
+ 	toolCall: "●",
+-	toolResult: "└",
++	toolResult: "⎿",
+ };
+ 
+ // ponytail: ASCII fallback uses compact symbols (not English words) to keep
+@@ -137,7 +137,7 @@
+ 	renamed: "→",
+ 	deleted: "✗",
+ 	toolCall: "●",
+-	toolResult: "└",
++	toolResult: "⎿",
+ };
+ 
+ function isSshSession(): boolean {
 --- /dev/null
-+++ b/extensions/open-tui/folding.ts	2026-12-07 21:44:45
-@@ -0,0 +1,292 @@
++++ b/extensions/open-tui/folding.ts
+@@ -0,0 +1,202 @@
 +// AgentDeck: Claude Code-style tool folding.
 +// After a turn (or once Codex starts its final answer), each run of tool calls between two messages
 +// folds into one summary line: "Searched for 1 pattern, read 2 files, ran 7 shell commands".
 +// Nothing folds while the turn is still working, and edits never fold. Clicking a summary opens
 +// its group (the summary line goes away while it's open; clicking the group's first row closes it);
 +// clicking any row expands or collapses that row, running ones included.
-+// Consecutive calls of the same tool share one header, with each call on a tree line under it.
 +import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-+import { type Component, MouseRegion, type TuiMouseEvent, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
++import { type Component, MouseRegion, type TuiMouseEvent } from "@earendil-works/pi-tui";
 +
 +/** Rows that always stay visible: edits are what you most need to see. */
 +export const EDIT_TOOLS = new Set(["edit", "write", "apply_patch", "multi_edit", "multiedit"]);
@@ -168,17 +236,7 @@
 +	live: new Set<string>(),
 +	invalidate: new Map<string, () => void>(),
 +	ctx: undefined as ExtensionContext | undefined,
-+	/** Runs of 2+ consecutive calls of one tool: every member maps to the run's ids. */
-+	runOf: new Map<string, string[]>(),
-+	/** What each row shows as a tree line, recorded by tool-view as it renders. */
-+	calls: new Map<string, TreeCall>(),
-+	results: new Map<string, TreeResult>(),
 +};
-+
-+export interface TreeCall { label: string; detail: string; icon: () => string }
-+export interface TreeResult { partial: boolean; error: boolean; summary: () => string; body: () => Component | undefined }
-+export const treeCall = (id: string, info: TreeCall) => { fold.calls.set(id, info); };
-+export const treeResult = (id: string, info: TreeResult) => { fold.results.set(id, info); };
 +
 +const SEARCH = /^(rg|grep|egrep|fgrep|ag|ack)$/;
 +const READ = /^(cat|head|tail|sed|nl|less|more|bat|wc|jq)$/;
@@ -256,36 +314,6 @@
 +	return byCall;
 +}
 +
-+type Block = { type: string; text?: string; id?: string; name?: string };
-+
-+/** Runs of consecutive calls of the same tool (live ones too). Text, user messages and edits break a run. */
-+export function computeRuns(branch: readonly Entry[]): Map<string, string[]> {
-+	const runOf = new Map<string, string[]>();
-+	let name = "";
-+	let ids: string[] = [];
-+	const close = () => {
-+		if (ids.length > 1) for (const id of ids) runOf.set(id, ids);
-+		name = "";
-+		ids = [];
-+	};
-+	for (const entry of branch) {
-+		if (entry.type !== "message" || !entry.message) continue;
-+		const { role, content } = entry.message;
-+		if (role === "user") { close(); continue; }
-+		if (role !== "assistant" || !Array.isArray(content)) continue;
-+		for (const block of content as Block[]) {
-+			if (block.type === "text" && block.text?.trim()) close();
-+			else if (block.type === "toolCall" && block.id && block.name) {
-+				if (EDIT_TOOLS.has(block.name)) { close(); continue; }
-+				if (block.name !== name) close();
-+				name = block.name;
-+				ids.push(block.id);
-+			}
-+		}
-+	}
-+	close();
-+	return runOf;
-+}
 +
 +function refresh(): void {
 +	const ctx = fold.ctx;
@@ -293,7 +321,6 @@
 +	try {
 +		const branch = ctx.sessionManager.getBranch() as Entry[];
 +		fold.byCall = computeGroups(branch, fold.live);
-+		fold.runOf = computeRuns(branch);
 +	} catch {
 +		return; // ctx went stale during a session switch; the next session_start recomputes
 +	}
@@ -314,46 +341,13 @@
 +	else set.add(id);
 +}
 +
-+/** The run's tree, drawn by its first row: header, then one line per call (and its output if expanded). */
-+function renderTree(run: string[], theme: Theme, pad: string, width: number, rows: (string | undefined)[]): string[] {
-+	const head = fold.calls.get(run[0]!);
-+	const results = run.map((id) => fold.results.get(id));
-+	const color = results.some((r) => r?.error) ? "error" : results.some((r) => !r || r.partial) ? "accent" : "success";
-+	const out = [pad + theme.fg(color, head?.icon() ?? "●") + " " + `\x1b[38;2;191;195;202m${head?.label ?? ""}\x1b[39m`];
-+	rows.push(undefined);
-+	run.forEach((id, i) => {
-+		const last = i === run.length - 1;
-+		const call = fold.calls.get(id);
-+		const r = fold.results.get(id);
-+		const status = !r || r.partial ? theme.fg("warning", "Running…") : theme.fg(r.error ? "error" : "dim", r.summary());
-+		const detail = `\x1b[38;2;142;145;150m${call?.detail ?? ""}\x1b[39m`;
-+		out.push(truncateToWidth(`${pad}  ${theme.fg("dim", last ? "└" : "├")} ${detail}  ${status}`, width));
-+		rows.push(id);
-+		const body = r?.body(); // set only while this call is expanded
-+		if (!body) return;
-+		const indent = `${pad}  ${theme.fg("dim", last ? " " : "│")}  `;
-+		const inner = Math.max(10, width - visibleWidth(indent));
-+		for (const line of body.render(inner - 2)) {
-+			const cell = " " + line + " ".repeat(Math.max(0, inner - 2 - visibleWidth(line))) + " ";
-+			out.push(indent + theme.bg(r?.error ? "toolErrorBg" : "toolSuccessBg", cell));
-+			rows.push(id);
-+		}
-+	});
-+	return out;
-+}
-+
-+/** Wraps a row's call or result part: summary line, hidden while folded, tree runs, and click handling. */
++/** Wraps a row's call or result part: summary line, hidden while folded, and click handling. */
 +export function gate(id: string, part: "call" | "result", child: Component, theme: Theme, pad: string): Component {
-+	// which line of this part belongs to which call of a tree (undefined: the header)
-+	let rows: (string | undefined)[] = [];
 +	const view: Component = {
 +		render(width) {
-+			rows = [];
 +			const g = fold.byCall.get(id);
 +			const first = g?.ids[0] === id && part === "call";
 +			if (g && !fold.open.has(g.id)) return first ? [pad + "  " + summaryText(g.counts, (s) => theme.bold(theme.fg("text", s)), (s) => theme.fg("dim", s))] : [];
-+			const run = fold.runOf.get(id);
-+			if (run) return run[0] === id && part === "call" ? renderTree(run, theme, pad, width, rows) : [];
 +			return child.render(width);
 +		},
 +		invalidate() { child.invalidate(); },
@@ -362,26 +356,13 @@
 +		if (event.type !== "click" || event.button !== "left") return undefined;
 +		const g = fold.byCall.get(id);
 +		const first = g?.ids[0] === id && part === "call";
-+		const run = fold.runOf.get(id);
-+		const target = run ? rows[event.y] : id;
 +		if (g && (!fold.open.has(g.id) || (first && event.y === 0))) {
 +			// the summary line, or the open group's first line: open or close the whole group
 +			toggle(fold.open, g.id);
 +			for (const member of g.ids) fold.invalidate.get(member)?.();
 +			return { handled: true };
 +		}
-+		if (run && target === undefined) {
-+			// a tree's header outside a group: expand or collapse every call under it
-+			const open = run.some((m) => fold.flipped.has(m));
-+			for (const m of run) {
-+				if (open) fold.flipped.delete(m);
-+				else fold.flipped.add(m);
-+				fold.invalidate.get(m)?.();
-+			}
-+			return { handled: true };
-+		}
-+		toggle(fold.flipped, target!);
-+		fold.invalidate.get(target!)?.();
++		toggle(fold.flipped, id);
 +		fold.invalidate.get(id)?.();
 +		return { handled: true };
 +	});
@@ -395,8 +376,6 @@
 +		fold.flipped.clear();
 +		fold.live.clear();
 +		fold.invalidate.clear();
-+		fold.calls.clear();
-+		fold.results.clear();
 +		refresh();
 +	});
 +	pi.on("session_tree", (e, ctx) => { remember(e, ctx); refresh(); });
@@ -404,7 +383,7 @@
 +	pi.on("tool_execution_start", (event, ctx) => {
 +		remember(event, ctx);
 +		fold.live.add(event.toolCallId);
-+		refresh(); // a new call may join (or start) a run of the same tool
++		refresh();
 +	});
 +	pi.on("agent_settled", (e, ctx) => {
 +		remember(e, ctx);
