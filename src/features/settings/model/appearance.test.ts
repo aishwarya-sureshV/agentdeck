@@ -417,8 +417,8 @@ describe("dark theme lightness setting", () => {
   });
 
   it("defaults to the existing dark background lightness", () => {
-    expect(THEME_DARK_LIGHTNESS_DEFAULT).toBe(9);
-    expect(loadThemeDarkLightness()).toBe(9);
+    expect(THEME_DARK_LIGHTNESS_DEFAULT).toBe(18);
+    expect(loadThemeDarkLightness()).toBe(18);
   });
 
   it("persists true black and clamps overly light values", () => {

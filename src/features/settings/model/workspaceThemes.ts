@@ -5,6 +5,7 @@
 
 export type WorkspaceThemeId =
   | "default"
+  | "dusk-star"
   | "harbor"
   | "moss"
   | "ember"
@@ -56,7 +57,7 @@ export type WorkspaceTheme = {
 export const WORKSPACE_THEME_DEFAULT: WorkspaceThemeId = "default";
 
 // The default palette mirrors the stylesheet's own values (its code colours are
-// VS Code's Dark+ and Light+); it is only read for previews and the native
+// IntelliJ IDEA's default Dark and Light schemes); it is only read for previews and the native
 // tint, never written as variables.
 export const WORKSPACE_THEMES: readonly WorkspaceTheme[] = [
   {
@@ -71,16 +72,16 @@ export const WORKSPACE_THEMES: readonly WorkspaceTheme[] = [
       link: "#7dd3fc",
       heading: "#f9a8c9",
       syntax: {
-        keyword: "#569cd6",
-        callable: "#dcdcaa",
-        string: "#ce9178",
-        type: "#4ec9b0",
-        tag: "#569cd6",
-        number: "#b5cea8",
-        comment: "#6a9955",
-        property: "#9cdcfe",
-        meta: "#dcdcaa",
-        invalid: "#f44747",
+        keyword: "#cf8e6d",
+        callable: "#56a8f5",
+        string: "#6aab73",
+        type: "#bcbec4",
+        tag: "#d5b778",
+        number: "#2aacb8",
+        comment: "#7a7e85",
+        property: "#c77dbb",
+        meta: "#b3ae60",
+        invalid: "#f75464",
       },
     },
     light: {
@@ -92,16 +93,64 @@ export const WORKSPACE_THEMES: readonly WorkspaceTheme[] = [
       link: "#0866c6",
       heading: "#be185d",
       syntax: {
-        keyword: "#0000ff",
-        callable: "#795e26",
-        string: "#a31515",
-        type: "#267f99",
-        tag: "#800000",
-        number: "#098658",
-        comment: "#008000",
-        property: "#001080",
-        meta: "#795e26",
-        invalid: "#cd3131",
+        keyword: "#0033b3",
+        callable: "#00627a",
+        string: "#067d17",
+        type: "#000000",
+        tag: "#0033b3",
+        number: "#1750eb",
+        comment: "#8c8c8c",
+        property: "#871094",
+        meta: "#9e880d",
+        invalid: "#f50000",
+      },
+    },
+  },
+  {
+    // Dusk Star Dark (tonyx.dusk-star-theme). It ships no light variant, so
+    // the light palette darkens the same hues for a white card.
+    id: "dusk-star",
+    label: "Dusk Star",
+    dark: {
+      surface: "#282c34",
+      panel: "#282c34",
+      panelSolid: "#282c34",
+      content: "#abb2bf",
+      accent: "#66d9ef",
+      link: "#66d9ef",
+      heading: "#ff4d82",
+      syntax: {
+        keyword: "#ff4d82",
+        callable: "#69b94c",
+        string: "#e6db74",
+        type: "#69b94c",
+        tag: "#ff4d82",
+        number: "#ae81ff",
+        comment: "#918c7f",
+        property: "#f8f8f2",
+        meta: "#66d9ef",
+        invalid: "#ff6b6b",
+      },
+    },
+    light: {
+      surface: "#f4f3ef",
+      panel: "#ffffff",
+      panelSolid: "#ffffff",
+      content: "#2a2a28",
+      accent: "#0f8aa3",
+      link: "#0f7a91",
+      heading: "#c81e5a",
+      syntax: {
+        keyword: "#c81e5a",
+        callable: "#4f7f00",
+        string: "#857400",
+        type: "#4f7f00",
+        tag: "#c81e5a",
+        number: "#7a4fd0",
+        comment: "#858073",
+        property: "#2a2a28",
+        meta: "#0f7a91",
+        invalid: "#d03030",
       },
     },
   },

@@ -1,3 +1,4 @@
+import { applyCodeTheme, loadCodeTheme } from "./codeThemes";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { hslToRgb, isHexColor, type Rgb } from "../../../shared/lib/colorUtils";
 import { IS_LINUX, IS_MAC } from "../../../platform/tauri/platform";
@@ -132,15 +133,15 @@ const DEFAULT_SIDEBAR_TAB_ORDER: SidebarTabId[] = [
 
 export const THEME_HUE_MIN = 0;
 export const THEME_HUE_MAX = 360;
-export const THEME_HUE_DEFAULT = 240;
+export const THEME_HUE_DEFAULT = 220;
 
 export const THEME_SATURATION_MIN = 0;
 export const THEME_SATURATION_MAX = 100;
-export const THEME_SATURATION_DEFAULT = 0;
+export const THEME_SATURATION_DEFAULT = 13;
 
 export const THEME_DARK_LIGHTNESS_MIN = 0;
 export const THEME_DARK_LIGHTNESS_MAX = 30;
-export const THEME_DARK_LIGHTNESS_DEFAULT = 9;
+export const THEME_DARK_LIGHTNESS_DEFAULT = 18;
 
 export const SIDEBAR_OPACITY_MIN = 0.15;
 export const SIDEBAR_OPACITY_MAX = 1;
@@ -416,6 +417,7 @@ function applyStoredTheme() {
   applyThemeTint(loadThemeHue(), loadThemeSaturation());
   applyThemeDarkLightness(loadThemeDarkLightness());
   applyWorkspaceTheme(loadWorkspaceTheme());
+  applyCodeTheme(loadCodeTheme());
   applyThemePreference(loadThemePreference());
 }
 

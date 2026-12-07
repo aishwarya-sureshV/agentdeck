@@ -95,6 +95,8 @@ import {
 import { editorLint } from "../editor/editorLint";
 import { editorSearch } from "../editor/editorSearch";
 import { editorScrollbar } from "../editor/editorScrollbar";
+import { editorReflow } from "../editor/editorReflow";
+import { INDENT_EXTRA_PX } from "../editor/editorMetrics";
 import { FilePreviewSearch } from "./FilePreviewSearch";
 
 type EditorNavigationRequest = EditorNavigation & { token: number };
@@ -528,23 +530,14 @@ export function FileEditor({
           }
         />
       )}
-      <footer className="flex h-6 shrink-0 items-center border-t border-stroke px-2.5 font-mono text-[10.5px] text-content/40">
-        <span className="min-w-0 flex-1 truncate" title={path}>
-          {relativePath}
-        </span>
-        {saveState.status === "saving" ? (
-          <span>Saving…</span>
-        ) : saveState.status === "saved" ? (
-          <span>Saved</span>
-        ) : saveState.status === "error" ? (
-          <span
-            className="max-w-64 truncate text-red-400"
-            title={saveState.message}
-          >
+      {/* No path bar; only a failed save shows, since it can mean lost work. */}
+      {saveState.status === "error" ? (
+        <footer className="flex h-6 shrink-0 items-center border-t border-stroke px-2.5 font-mono text-[10.5px] text-red-400">
+          <span className="min-w-0 truncate" title={saveState.message}>
             Save failed: {saveState.message}
           </span>
-        ) : null}
-      </footer>
+        </footer>
+      ) : null}
     </div>
   );
 }
@@ -791,6 +784,7 @@ export function CodeMirrorEditor({
         highlightActiveLineGutter(),
         EditorView.lineWrapping,
         wrappedLineIndent,
+        editorReflow,
         language.of([]),
         editorScheme.of(schemeExtensions(isLightScheme() ? "light" : "dark")),
         editorMatching,
@@ -1236,14 +1230,24 @@ function indentDecorations(state: EditorState, ranges: LineRange[]) {
       const columns = leadingIndentColumns(line.text, state.tabSize);
       if (columns > 0) {
         const indent = Math.min(columns, 40);
+        // Space indents are drawn wider (see INDENT_EXTRA_PX); tabs keep their width.
+        const spaces = /^ +/.exec(line.text)?.[0].length ?? 0;
+        const extra = spaces === columns ? indent * INDENT_EXTRA_PX : 0;
         decorations.push(
           Decoration.line({
             attributes: {
               class: "cm-wrapped-indent",
-              style: `padding-left: calc(${indent}ch + 6px); text-indent: -${indent}ch`,
+              style: `padding-left: calc(${indent}ch + ${extra}px + 6px); text-indent: calc(-${indent}ch - ${extra}px)`,
             },
           }).range(line.from),
         );
+        if (extra) {
+          decorations.push(
+            Decoration.mark({
+              attributes: { style: `letter-spacing: ${INDENT_EXTRA_PX}px` },
+            }).range(line.from, line.from + spaces),
+          );
+        }
       }
       if (line.number >= state.doc.lines) break;
       line = state.doc.line(line.number + 1);

@@ -744,6 +744,15 @@ function SidebarComponent({
   const [sessionFilters, setSessionFilters] = useState(
     loadSessionSidebarFilters,
   );
+  // The Workspace section folds away its search row and session list.
+  const [workspaceCollapsed, setWorkspaceCollapsed] = useState(
+    () => localStorage.getItem("monocode.workspaceCollapsed") === "1",
+  );
+  const toggleWorkspaceCollapsed = () =>
+    setWorkspaceCollapsed((was) => {
+      localStorage.setItem("monocode.workspaceCollapsed", was ? "0" : "1");
+      return !was;
+    });
   const [filterMenu, setFilterMenu] = useState<{ x: number; y: number } | null>(
     null,
   );
@@ -2428,6 +2437,22 @@ function SidebarComponent({
       data-tauri-drag-region="deep"
     >
       <div className="flex min-w-0 flex-1 items-center">
+        {inset ? null : (
+          <button
+            type="button"
+            aria-label={workspaceCollapsed ? "Expand workspace" : "Collapse workspace"}
+            aria-expanded={!workspaceCollapsed}
+            onClick={toggleWorkspaceCollapsed}
+            className="-ml-1 mr-0.5 grid size-5 shrink-0 place-items-center rounded text-content/50 hover:bg-selection-hover hover:text-content"
+            data-tauri-drag-region="false"
+          >
+            {workspaceCollapsed ? (
+              <ChevronRight className="size-3.5" strokeWidth={1.75} />
+            ) : (
+              <ChevronDown className="size-3.5" strokeWidth={1.75} />
+            )}
+          </button>
+        )}
         {(headerProject || !remoteProject) && cwd && cwd !== "~" ? (
           <SidebarWorktreeSwitcher
             worktrees={!remoteProject}
@@ -2444,11 +2469,8 @@ function SidebarComponent({
           </span>
         )}
       </div>
-      {/* Inset, a new session is the + at the end of the title bar's tabs. */}
-      <WorkspaceTitleActions
-        onSearch={onGoToFile}
-        onNew={inset ? undefined : onNew}
-      />
+      {/* A new session is the + beside the sessions (inset: the title bar's). */}
+      <WorkspaceTitleActions onSearch={onGoToFile} />
       {headerProjectMenu.element}
     </div>
   );
@@ -2671,7 +2693,7 @@ function SidebarComponent({
       )}
       <>
         {paneHost ? null : filesPane}
-        {tab === "sessions" && cwd && cwd !== "~" && !inset ? (
+        {tab === "sessions" && cwd && cwd !== "~" && !inset && !workspaceCollapsed ? (
           <div className="flex h-9 shrink-0 items-center gap-1 border-b border-stroke px-2">
             <div className="relative flex h-7 min-w-0 flex-1 items-center">
               <Search className="pointer-events-none absolute left-2 size-3 shrink-0 opacity-50" />
@@ -2686,6 +2708,11 @@ function SidebarComponent({
             >
               <ListFilter className="size-3" strokeWidth={1.75} />
             </SessionsHeaderButton>
+            {onNew ? (
+              <SessionsHeaderButton label={`New session (${MOD}T)`} onClick={onNew}>
+                <Plus className="size-3.5" strokeWidth={1.75} />
+              </SessionsHeaderButton>
+            ) : null}
           </div>
         ) : null}
         <div
@@ -2695,7 +2722,7 @@ function SidebarComponent({
             slideRefs.current[1] = el;
           }}
           className={`sidebar-session-scroll min-h-0 flex-1 overflow-y-auto overscroll-none ${
-            tab === "sessions" ? "" : "hidden"
+            tab === "sessions" && (inset || !workspaceCollapsed) ? "" : "hidden"
           }`}
           // Marks a scrolled list straight on the element, so the header's
           // fade comes and goes without re-rendering the rows.

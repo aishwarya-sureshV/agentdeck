@@ -1,0 +1,105 @@
+--- a/extensions/open-tui/editor.ts
++++ b/extensions/open-tui/editor.ts
+@@ -315,8 +315,10 @@
+ 	if (bottomIdx <= 1 || !isEditorBorderLine(baseLines[0] ?? "") || !isEditorBorderLine(baseLines[bottomIdx] ?? "")) {
+ 		return renderWithCursor(decoration, width);
+ 	}
+-	const borderPaint = (text: string) => decoration.editor.borderColor(text);
+-	const rail = borderPaint("│");
++	// AgentDeck: Claude-style input: a soft grey line above and below, edge to
++	// edge (corners drawn as plain line), with no side walls.
++	const borderPaint = (text: string) => `\x1b[38;2;107;113;125m${text.replace(/[╭╮╰╯]/g, "─")}\x1b[39m`;
++	const rail = " ";
+ 
+ 	const result: string[] = [];
+ 	const topGaps: BorderGap[] = [];
+--- a/extensions/open-tui/footer.ts
++++ b/extensions/open-tui/footer.ts
+@@ -394,7 +394,7 @@
+ 	width: number,
+ 	getLiveTps: () => LiveTps | null,
+ 	getExtensionSegments: () => readonly RegisteredFooterSegment[],
+-): { mainLines: [string, string]; inlineLines: InlineFooterLines; extensionLines: string[] } {
++): { mainLines: string[]; inlineLines: InlineFooterLines; extensionLines: string[] } {
+ 	if (width <= 0) {
+ 		return {
+ 			mainLines: ["", ""],
+@@ -493,11 +493,11 @@
+ 		const liveTps = state.workingSince !== undefined && segments.liveTps
+ 			? getLiveTps()
+ 			: null;
++		// local patch: no timer, only live tok/s while streaming
+ 		const text = liveTps === null
+-			? timerSeg
+-			: `${timerSeg} ${theme.fg("dim", "·")} ${theme.fg(liveTps.stale ? "dim" : "accent", `${glyphs.speed} ~${Math.round(liveTps.tps)} tok/s`)}`;
+-		// Narrow widths shed the live TPS before the timer itself.
+-		leftParts.push({ text, compactText: liveTps === null ? undefined : timerSeg, priority: 3 });
++			? ""
++			: theme.fg(liveTps.stale ? "dim" : "accent", `${glyphs.speed} ~${Math.round(liveTps.tps)} tok/s`);
++		leftParts.push({ text, priority: 3 });
+ 		inlineTopRightParts.push(leftParts.at(-1)!);
+ 		builtins.timer = leftParts.at(-1)!;
+ 	}
+@@ -536,14 +536,8 @@
+ 		?? fitRowSides(inlineTopLeftParts, inlineTopRightParts, width, theme, inlineSeparator, inlineSeparator, "input");
+ 
+ 	const modelParts: string[] = [];
+-	modelParts.push(theme.fg("mdLink", glyphs.model));
+-	if (meta.provider && meta.provider !== "Unknown") {
+-		modelParts.push(theme.fg(providerColor(ctx.model?.provider ?? "none"), meta.provider));
+-	}
++	// local patch: model name only
+ 	modelParts.push(theme.fg("text", meta.model));
+-	if (meta.effort && meta.effort !== "off") {
+-		modelParts.push(theme.fg(effortColor(meta.effort), `${glyphs.thinking} ${meta.effort}`));
+-	}
+ 	const modelBlock = modelParts.join(theme.fg("dim", " · "));
+ 	const stats = renderStatsSegments(theme, totals, glyphs, segments);
+ 	const statsBlock = [stats.tokens, stats.cost].filter(Boolean).join(` ${theme.fg("dim", "|")} `);
+@@ -555,8 +549,15 @@
+ 	const line2 = contributedBottom
+ 		? alignContributedRow(contributedBottom, width, theme)
+ 		: alignRight(inlineBottom.left, inlineBottom.right, width, theme);
+-	const mainLines: [string, string] = [line1, line2]
+-		.map((line) => truncateToWidth(line, width, theme.fg("dim", "..."))) as [string, string];
++	// AgentDeck: when the first row would hold only the context usage, put the
++	// model on that row instead of leaving a near-empty line above it.
++	const oneRow = !contributedTop && !contributedBottom && visibleWidth(plainLeft) === 0;
++	const rows = oneRow
++		// AgentDeck: two columns of inset on each side, so the model name and the
++		// context usage sit in from the edges.
++		? [`  ${alignRight(modelBlock, [statsBlock, fittedContext].filter(Boolean).join(inlineSeparator), Math.max(0, width - 4), theme)}  `]
++		: [line1, line2];
++	const mainLines = rows.map((line) => truncateToWidth(line, width, theme.fg("dim", "...")));
+ 	const extensionLines = segments.extensionStatuses
+ 		? renderExtensionStatusLines(theme, footerData.getExtensionStatuses(), glyphs, width)
+ 		: [];
+--- a/extensions/open-tui/tool-view.ts
++++ b/extensions/open-tui/tool-view.ts
+@@ -1,11 +1,12 @@
+ import { homedir } from "node:os";
+ import { isAbsolute, relative, sep } from "node:path";
+ import type { ExtensionAPI, SourceInfo, Theme, ThemeColor, ToolRenderers } from "@earendil-works/pi-coding-agent";
+-import { Box, type Component, getCapabilities, getImageDimensions, imageFallback, Spacer, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
++import { Box, type Component, getCapabilities, getImageDimensions, imageFallback, Spacer, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+ import type { ToolViewConfig } from "./config.ts";
+ import type { IconGlyphs } from "./icons.ts";
+ import { codeLines, prepareToolPreview } from "./tool-preview.ts";
+ import { sanitizeStatus, stripAnsi } from "./utils.ts";
++
+ 
+ type RenderCall = NonNullable<ToolRenderers["renderCall"]>;
+ type RenderResult = NonNullable<ToolRenderers["renderResult"]>;
+@@ -470,7 +471,11 @@
+ 			const colors = theme.colors;
+ 			if (cacheable && cache && cache.width === width && cache.colors === colors
+ 				&& cache.toolCall === icons.toolCall && cache.toolResult === icons.toolResult) return cache.lines;
+-			const rendered = build(width, icons).map((line) => truncateToWidth(line, Math.max(0, width), "…"));
++			// AgentDeck: the call row wraps, its continuation two columns in under
++			// the tool name, like Claude Code; result rows stay one line.
++			const rendered = build(width, icons).flatMap((line, i) => i === 0 && width > 8 && visibleWidth(line) > width
++				? wrapTextWithAnsi(line, width - 2).map((piece, j) => (j ? "  " : "") + piece)
++				: [truncateToWidth(line, Math.max(0, width), "…")]);
+ 			if (cacheable) cache = { width, colors, toolCall: icons.toolCall, toolResult: icons.toolResult, lines: rendered };
+ 			return rendered;
+ 		},

@@ -36,7 +36,7 @@ export function itermProfile(): Promise<ItermProfile | null> {
 }
 
 /** Make xterm's cell the size iTerm's is for this font. */
-function matchItermCell(term: Terminal, profile: ItermProfile): void {
+function matchItermCell(term: Terminal, profile: ItermProfile, zoom: number): void {
   term.options.lineHeight = 1;
   term.options.letterSpacing = 0;
   const cell = cellSize(term);
@@ -46,8 +46,9 @@ function matchItermCell(term: Terminal, profile: ItermProfile): void {
   };
   if (cell && profile.cellHeight && profile.cellWidth) {
     // A hair over, so xterm's own rounding down still lands on iTerm's row.
-    base.lineHeight = (profile.cellHeight + 0.01) / cell.height;
-    base.letterSpacing = Math.max(0, profile.cellWidth - cell.width);
+    // iTerm's zoom scales the font and its cell together.
+    base.lineHeight = (profile.cellHeight * zoom + 0.01) / cell.height;
+    base.letterSpacing = Math.max(0, profile.cellWidth * zoom - cell.width);
   }
   term.options.lineHeight = base.lineHeight;
   term.options.letterSpacing = base.letterSpacing;
@@ -59,6 +60,12 @@ function matchItermCell(term: Terminal, profile: ItermProfile): void {
  * an app background image if one is set, else terminal-theme.json's color,
  * else the pane's own. Returns iTerm's bold color, if it has one.
  */
+/** Bold sits two steps above the text weight (SemiBold 600 → ExtraBold 800),
+ * never lighter than regular bold, so it reads clearly heavier. */
+export function boldWeight(weight: number): number {
+  return Math.min(900, Math.max(700, weight + 200));
+}
+
 export function applyItermProfile(
   term: Terminal,
   profile: ItermProfile,
@@ -66,17 +73,19 @@ export function applyItermProfile(
   fallbackFont: string,
   /** A background image is set in the app: it wins over the theme's color. */
   seeThrough = false,
+  /** Pinch zoom: 1 is the profile's own size. */
+  zoom = 1,
 ): string | undefined {
   term.options.fontFamily = `"${profile.cssFamily ?? profile.fontFamily}", ${fallbackFont}`;
-  term.options.fontSize = profile.fontSize;
+  term.options.fontSize = profile.fontSize * zoom;
   term.options.fontWeight = profile.fontWeight;
-  term.options.fontWeightBold = profile.boldFont ? "bold" : profile.fontWeight;
+  term.options.fontWeightBold = profile.boldFont ? boldWeight(profile.fontWeight) : profile.fontWeight;
   term.options.drawBoldTextInBrightColors = profile.brightBold;
   term.options.cursorStyle = profile.cursorStyle;
   term.options.cursorBlink = profile.cursorBlink;
   term.options.macOptionIsMeta = profile.optionIsMeta;
   term.options.scrollback = profile.scrollback;
-  matchItermCell(term, profile);
+  matchItermCell(term, profile, zoom);
   const { bold, ...colors } = light ? profile.light : profile.dark;
   // terminal-theme.json's background is the default; an app background
   // image overrides it, and with neither the pane shows through.

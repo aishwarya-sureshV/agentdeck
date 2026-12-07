@@ -1,48 +1,19 @@
 --- a/extensions/open-tui/tool-view.ts
 +++ b/extensions/open-tui/tool-view.ts
-@@ -6,6 +6,30 @@
- import type { IconGlyphs } from "./icons.ts";
- import { codeLines, prepareToolPreview } from "./tool-preview.ts";
- import { sanitizeStatus, stripAnsi } from "./utils.ts";
-+
-+// local patch: each tool gets its own color from Claude Code's dark palette.
-+const TOOL_COLORS: Record<string, string> = {
-+	read: "#b1b9f9", // Claude's permission lavender
-+	bash: "#d77757", // Claude orange
-+	edit: "#ffc107", // warning amber
-+	write: "#4eba65", // success green
-+	grep: "#fd5db1", find: "#fd5db1", // bash-border pink
-+	ls: "#48968c", // plan-mode teal
-+	todo: "#af87ff", // auto-accept violet
-+};
-+const SPARE_COLORS = ["#4782c8", "#b1b9f9", "#48968c", "#af87ff", "#d77757"];
-+function toolColor(name: string): string {
-+	const key = name.toLowerCase();
-+	if (TOOL_COLORS[key]) return TOOL_COLORS[key]!;
-+	let hash = 0;
-+	for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-+	return SPARE_COLORS[hash % SPARE_COLORS.length]!;
-+}
-+/** Faint, in the tool's color: tool calls sit below the model's reply. */
-+function paintTool(hex: string, text: string): string {
-+	const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(";");
-+	return `\x1b[2;38;2;${rgb}m${text}\x1b[22;39m`;
-+}
- 
- type RenderCall = NonNullable<ToolRenderers["renderCall"]>;
- type RenderResult = NonNullable<ToolRenderers["renderResult"]>;
-@@ -586,12 +610,12 @@
+@@ -586,13 +586,13 @@
  			const color: ThemeColor = context.isError ? "error" : context.isPartial
  				? live && row.pulseBright !== false ? "accent" : "dim"
  				: "success";
 -			const titleColor = context.isPartial || context.isError ? "toolTitle" : "dim";
-+			const titleColor = toolColor(toolName); // local patch: a color per tool
  			const callArgs = (args ?? {}) as Args;
  			const detail = sanitizeStatus(generic ? genericDetail(callArgs, context.cwd) : callDetail(toolName, callArgs, context.cwd));
  			const pad = " ".repeat(context.outputPad);
  			return lines((_width, icons) => {
 -				const call = pad + theme.fg(color, icons.toolCall) + " " + theme.fg(titleColor, titleColor === "dim" ? label : theme.bold(label))
-+				const call = pad + theme.fg(color, icons.toolCall) + " " + paintTool(titleColor, label)
- 					+ (detail ? theme.fg(context.isPartial || context.isError ? "muted" : "dim", `(${detail})`) : "");
+-					+ (detail ? theme.fg(context.isPartial || context.isError ? "muted" : "dim", `(${detail})`) : "");
++				// local patch: plain tool name just below the reply text, arguments fainter still.
++				const call = pad + theme.fg(color, icons.toolCall) + " " + `\x1b[38;2;191;195;202m${label}\x1b[39m`
++					+ (detail ? `\x1b[38;2;142;145;150m(${detail})\x1b[39m` : "");
  				// Pi does not call renderResult until the tool provides its first result.
  				// Read the shared flag during rendering, after both slots have been prepared.
+ 				if (lazyNative && live && !row.hasResult) {

@@ -1,0 +1,70 @@
+--- a/todo-overlay.ts
++++ b/todo-overlay.ts
+@@ -29,7 +29,7 @@
+ 		case "pending":
+ 			return theme.fg("dim", "○");
+ 		case "in_progress":
+-			return theme.fg("warning", "◐");
++			return theme.fg("accent", "●");
+ 		case "completed":
+ 			return theme.fg("success", "✓");
+ 		case "deleted":
+@@ -122,10 +122,8 @@
+ 		// resolved against any visible task.
+ 		const showIds = all.some((t) => t.blockedBy && t.blockedBy.length > 0);
+ 
+-		const headingColor = hasActive ? "accent" : "dim";
+-		const headingIcon = hasActive ? "●" : "○";
+-		const headingText = `Todos (${completedCount}/${totalVisible})`;
+-		const heading = truncate(`${theme.fg(headingColor, headingIcon)} ${theme.fg(headingColor, headingText)}`);
++		// AgentDeck: a bold light-white, indented title; no progress bar or count.
++		const heading = truncate("  \x1b[1;38;2;220;223;228mTodos\x1b[22;39m");
+ 
+ 		const lines: string[] = [heading];
+ 		const maxBody = MAX_WIDGET_LINES - 1; // heading takes 1 row
+@@ -133,10 +131,8 @@
+ 		// Happy path: everything fits in natural order.
+ 		if (all.length <= maxBody) {
+ 			for (const t of all) {
+-				lines.push(truncate(`${theme.fg("dim", "├─")} ${this.formatTaskLine(t, theme, showIds)}`));
++				lines.push(truncate(`  ${this.formatTaskLine(t, theme, showIds)}`));
+ 			}
+-			const last = lines.length - 1;
+-			lines[last] = lines[last].replace("├─", "└─");
+ 			return lines;
+ 		}
+ 
+@@ -165,7 +161,7 @@
+ 		}
+ 
+ 		for (const t of visible) {
+-			lines.push(truncate(`${theme.fg("dim", "├─")} ${this.formatTaskLine(t, theme, showIds)}`));
++			lines.push(truncate(`  ${this.formatTaskLine(t, theme, showIds)}`));
+ 		}
+ 
+ 		const shownCompleted = visible.filter((t) => t.status === "completed").length;
+@@ -176,8 +172,7 @@
+ 		if (truncatedTailCount > 0) overflowParts.push(`${truncatedTailCount} pending`);
+ 		lines.push(
+ 			truncate(
+-				theme.fg("dim", "└─") +
+-					" " +
++				"    " +
+ 					theme.fg(
+ 						"dim",
+ 						overflowParts.length > 0
+@@ -191,11 +186,10 @@
+ 
+ 	private formatTaskLine(t: Task, theme: Theme, showId: boolean): string {
+ 		const glyph = statusGlyph(t.status, theme);
+-		const subjectColor = t.status === "completed" || t.status === "deleted" ? "dim" : "text";
++		// Done rows fade instead of being struck through; the active row is bold.
++		const subjectColor = t.status === "completed" || t.status === "deleted" ? "dim" : t.status === "in_progress" ? "text" : "muted";
+ 		let subject = theme.fg(subjectColor, t.subject);
+-		if (t.status === "completed" || t.status === "deleted") {
+-			subject = theme.strikethrough(subject);
+-		}
++		if (t.status === "in_progress") subject = theme.bold(subject);
+ 		let line = `${glyph}`;
+ 		if (showId) {
+ 			line += ` ${theme.fg("accent", `#${t.id}`)}`;

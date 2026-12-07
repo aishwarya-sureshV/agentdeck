@@ -287,11 +287,17 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     keywords: "dark light system appearance mode",
   },
   {
+    id: "code-colors",
+    section: "appearance",
+    label: "Code colors",
+    keywords: "syntax highlighting editor theme intellij dusk star vscode palette",
+  },
+  {
     id: "workspace-theme",
     section: "appearance",
     label: "Workspace theme",
     keywords:
-      "color colour palette scheme preset inset harbor moss ember orchid",
+      "color colour palette scheme preset inset harbor moss ember orchid dusk star",
   },
   {
     id: "accent-color",

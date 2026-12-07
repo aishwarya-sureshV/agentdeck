@@ -78,8 +78,8 @@
      readable text on the theme background, `-bg`/`-gutter` are row tints.
      Palettes below swap them; diff UI must also show a +/- glyph so color is
      never the only cue. */
-  --color-diff-add: #10b981;
-  --color-diff-add-fg: #6ee7b7;
+  --color-diff-add: #69b94c;
+  --color-diff-add-fg: #69b94c;
   --color-diff-add-bg: color-mix(
     in srgb,
     var(--color-diff-add) 15%,
@@ -110,16 +110,17 @@
 :root {
   /* Code text in the file editor and the unified diff. */
   --code-font-size: 12.5px;
-  --syntax-keyword: #569cd6;
-  --syntax-callable: #dcdcaa;
-  --syntax-string: #ce9178;
-  --syntax-type: #4ec9b0;
-  --syntax-tag: #569cd6;
-  --syntax-number: #b5cea8;
-  --syntax-comment: #6a9955;
-  --syntax-property: #9cdcfe;
-  --syntax-meta: #dcdcaa;
-  --syntax-invalid: #f44747;
+  /* IntelliJ IDEA default Dark editor scheme */
+  --syntax-keyword: #cf8e6d;
+  --syntax-callable: #56a8f5;
+  --syntax-string: #6aab73;
+  --syntax-type: #bcbec4;
+  --syntax-tag: #d5b778;
+  --syntax-number: #2aacb8;
+  --syntax-comment: #7a7e85;
+  --syntax-property: #c77dbb;
+  --syntax-meta: #b3ae60;
+  --syntax-invalid: #f75464;
 }
 
 /* Static so Tailwind always emits it: only xterm reads it, via JS. */
@@ -143,9 +144,9 @@
   --motion-feedback-duration: 120ms;
   --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-tab-ease-out: cubic-bezier(0.3333, 0.6667, 0.6667, 1);
-  --theme-hue: 240;
-  --theme-saturation: 0%;
-  --theme-dark-lightness: 9%;
+  --theme-hue: 220;
+  --theme-saturation: 13%;
+  --theme-dark-lightness: 18%;
   --sidebar-opacity: 0.85;
   --window-background-opacity: 0.4;
   --chat-background-empty-opacity: 0.24;
@@ -193,7 +194,7 @@
   --selection-hover-strength: 15%;
   --selection-emphasis-strength: 20%;
   --background-lightness: var(--theme-dark-lightness);
-  --content-lightness: 92%;
+  --content-lightness: 71%;
   --link-color: #7dd3fc;
   --color-skill: #e8c547;
   --color-mention: #38bdf8;
@@ -202,6 +203,12 @@
 
 html {
   color-scheme: dark;
+}
+
+/* Fixed dark-mode text colour, independent of the tint sliders. Inset
+   workspace themes (more specific selector) still set their own. */
+html:not(.theme-light) {
+  --color-content: #c8ccd4;
 }
 
 html.theme-light {
@@ -218,16 +225,16 @@ html.theme-light {
   --selection-emphasis-strength: 14%;
   --color-diff-add-fg: #047857;
   --color-diff-del-fg: #be123c;
-  --syntax-keyword: #0000ff;
-  --syntax-callable: #795e26;
-  --syntax-string: #a31515;
-  --syntax-type: #267f99;
-  --syntax-tag: #800000;
-  --syntax-number: #098658;
-  --syntax-comment: #008000;
-  --syntax-property: #001080;
-  --syntax-meta: #795e26;
-  --syntax-invalid: #cd3131;
+  --syntax-keyword: #0033b3;
+  --syntax-callable: #00627a;
+  --syntax-string: #067d17;
+  --syntax-type: #000000;
+  --syntax-tag: #0033b3;
+  --syntax-number: #1750eb;
+  --syntax-comment: #8c8c8c;
+  --syntax-property: #871094;
+  --syntax-meta: #9e880d;
+  --syntax-invalid: #f50000;
   color-scheme: light;
 }
 
@@ -688,6 +695,15 @@ html.theme-light .sidebar-peek-backdrop {
 .chat-pane-background[data-session-empty="false"]::before {
   -webkit-mask-image: var(--chat-background-image-session-fade-mask);
   mask-image: var(--chat-background-image-session-fade-mask);
+}
+
+/* Recolour the background image to the dark theme's surface hue: the image
+   keeps its own light and shade, the surface colour supplies hue/saturation. */
+html:not(.theme-light) .chat-pane-background::before,
+html:not(.theme-light) .gradient-blur-background,
+html:not(.theme-light) .gradient-blur-background > span {
+  background-color: var(--color-background-base);
+  background-blend-mode: luminosity;
 }
 
 .chat-background-fade {
@@ -3141,7 +3157,9 @@ html.theme-light .mono-pill {
   height: 100%;
 }
 
-.monocode-terminal--alt-screen .xterm .xterm-scrollable-element > .scrollbar {
+/* xterm's scrollbar flashes as a line on every scroll; trackpad scrolling
+   needs no thumb. */
+.monocode-terminal .xterm .xterm-scrollable-element > .scrollbar {
   display: none !important;
 }
 
@@ -4359,4 +4377,48 @@ html.layout-inset.theme-light .dialog-scrim {
     var(--color-content) 10%,
     var(--color-background-base)
   );
+}
+
+/* Pane dividers: a hairline in the theme's text colour, centred on the split.
+   Hovering or dragging tints it with the accent and shows a small grip. */
+.pane-sash {
+  background: color-mix(in srgb, var(--color-content) 35%, transparent);
+  transition: background-color 120ms ease;
+}
+.pane-sash--col {
+  width: 1px;
+  transform: translateX(-0.5px);
+}
+.pane-sash--row {
+  height: 1px;
+  transform: translateY(-0.5px);
+}
+.pane-sash:hover,
+.pane-sash:active {
+  background: color-mix(in srgb, var(--color-accent) 55%, transparent);
+}
+.pane-sash::after {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-content) 35%, transparent);
+  opacity: 0;
+  transition: opacity 120ms ease;
+  pointer-events: none;
+}
+.pane-sash--col::after {
+  width: 3px;
+  height: 28px;
+  left: -1px;
+  top: calc(50% - 14px);
+}
+.pane-sash--row::after {
+  width: 28px;
+  height: 3px;
+  top: -1px;
+  left: calc(50% - 14px);
+}
+.pane-sash:hover::after,
+.pane-sash:active::after {
+  opacity: 1;
 }

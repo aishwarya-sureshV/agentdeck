@@ -41,36 +41,7 @@ function availableSize(
   return { width, height };
 }
 
-/** Grow letter-spacing / line-height so the cell grid covers the host (TUI mode). */
-export function stretchGridToHost(
-  term: Terminal,
-  host: HTMLElement,
-  mode: TerminalFitMode,
-): void {
-  if (mode !== "tui") return;
-  const size = availableSize(host, mode, term);
-  if (!size) return;
-
-  for (let pass = 0; pass < 4; pass++) {
-    const cell = cellSize(term);
-    if (!cell) break;
-    const gapW = size.width - term.cols * cell.width;
-    const gapH = size.height - term.rows * cell.height;
-    if (gapW <= 0.5 && gapH <= 0.5) break;
-    if (gapW > 0.5) {
-      term.options.letterSpacing =
-        (term.options.letterSpacing ?? 0) + gapW / term.cols;
-    }
-    if (gapH > 0.5) {
-      const rowHeight = cell.height;
-      const targetRow = size.height / term.rows;
-      term.options.lineHeight =
-        (term.options.lineHeight ?? 1) * (targetRow / rowHeight);
-    }
-  }
-}
-
-/** The spacing a terminal returns to outside TUI stretching (iTerm's cell). */
+/** iTerm's cell spacing for a terminal, set when its profile is applied. */
 const gridBase = new WeakMap<Terminal, { lineHeight: number; letterSpacing: number }>();
 
 export function setGridBase(
@@ -94,30 +65,21 @@ export function fitTerminal(
   const size = availableSize(host, mode, term);
   if (!size) return null;
 
+  // Cells keep iTerm's size at any pane size, like iTerm: the sliver past
+  // the last whole cell stays empty instead of widening letters and rows.
+  resetGridStretch(term);
   let cell = cellSize(term);
   if (!cell) return null;
 
-  const round = mode === "tui" ? Math.ceil : Math.floor;
-  let cols = Math.max(2, round(size.width / cell.width));
-  let rows = Math.max(1, round(size.height / cell.height));
+  // Round down: a column past the pane edge is hidden, and full-screen TUIs
+  // (Pi, Codex) put their "…" exactly there.
+  const cols = Math.max(2, Math.floor(size.width / cell.width));
+  const rows = Math.max(1, Math.floor(size.height / cell.height));
 
   if (term.cols !== cols || term.rows !== rows) {
     term.resize(cols, rows);
     cell = cellSize(term);
     if (!cell) return { cols, rows };
-    if (mode === "tui") {
-      while (cols * cell.width < size.width - 0.5) cols++;
-      while (rows * cell.height < size.height - 0.5) rows++;
-      if (term.cols !== cols || term.rows !== rows) {
-        term.resize(cols, rows);
-      }
-    }
-  }
-
-  if (mode === "tui") {
-    stretchGridToHost(term, host, mode);
-  } else {
-    resetGridStretch(term);
   }
 
   return { cols: term.cols, rows: term.rows };

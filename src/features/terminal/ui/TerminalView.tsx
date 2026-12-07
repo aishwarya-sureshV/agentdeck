@@ -23,12 +23,14 @@ import {
 import { isLightScheme, SCHEME_CHANGE_EVENT } from "../../settings/model/appearance";
 import {
   applyTerminalChrome,
+  cellSize,
   fitTerminal,
   resetGridStretch,
   type TerminalFitMode,
 } from "../model/terminalLayout";
 import { IS_MAC } from "../../../platform/tauri/platform";
 import { boldColorFilter } from "../model/boldColor";
+import { wheelReporter } from "../model/wheelReports";
 import { applyItermProfile, itermProfile, type ItermProfile } from "../model/itermProfile";
 import "@xterm/xterm/css/xterm.css";
 
@@ -73,7 +75,7 @@ function cssHexColor(expr: string, fallback: string): string {
 const ANSI_DARK = {
   black: "#1d2428",
   red: "#f87171",
-  green: "#4ade80",
+  green: "#69b94c",
   yellow: "#fbbf24",
   blue: "#60a5fa",
   magenta: "#c084fc",
@@ -81,7 +83,7 @@ const ANSI_DARK = {
   white: "#e8eef2",
   brightBlack: "#64748b",
   brightRed: "#fca5a5",
-  brightGreen: "#86efac",
+  brightGreen: "#69b94c",
   brightYellow: "#fde68a",
   brightBlue: "#93c5fd",
   brightMagenta: "#d8b4fe",
@@ -112,6 +114,9 @@ const ANSI_LIGHT = {
 function terminalTheme(light: boolean) {
   return {
     background: "#00000000",
+    // TUIs get a 1px overview ruler as a gutter (terminalLayout.ts); its border
+    // would draw a bright line down the pane's right edge.
+    overviewRulerBorder: "#00000000",
     foreground: cssColor("var(--color-content)", light ? "#2e2e2e" : "#e8eef2"),
     cursor: cssColor("var(--color-accent)", light ? "#4078f2" : "#4da3f5"),
     cursorAccent: light ? "#ffffff" : "#000000",
@@ -122,6 +127,11 @@ function terminalTheme(light: boolean) {
     ...(light ? ANSI_LIGHT : ANSI_DARK),
   };
 }
+
+/** Pinch zoom per terminal id, so a remount keeps the size. */
+const terminalZoom = new Map<string, number>();
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 3;
 
 function terminalFont(): string {
   const fromCss = getComputedStyle(document.documentElement)
@@ -211,11 +221,47 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
     // so output is rewritten on its way in (see boldColor.ts).
     let boldFilter: ((chunk: string) => string) | null = null;
     const decoder = new TextDecoder();
+    // Pinch zoom, like iTerm's: this conversation's font and cell grow or
+    // shrink together and the grid refits. Kept per terminal for remounts.
+    let zoom = terminalZoom.get(id) ?? 1;
+    let zoomFrame = 0;
+    let pinching = false;
+    let pinchStart = 1;
+    const setZoom = (next: number) => {
+      zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+      terminalZoom.set(id, zoom);
+      if (zoomFrame) return;
+      zoomFrame = requestAnimationFrame(() => {
+        zoomFrame = 0;
+        if (closed) return;
+        if (itermRef.current) restyle();
+        else term.options.fontSize = 13 * zoom;
+        applySizeRef.current();
+      });
+    };
+    // WebKit reports a trackpad pinch as gesture events; Chromium as
+    // ctrl + wheel. Either way the page itself must not zoom.
+    const onGestureStart = (event: Event) => {
+      event.preventDefault();
+      pinching = true;
+      pinchStart = zoom;
+    };
+    const onGestureChange = (event: Event) => {
+      event.preventDefault();
+      setZoom(pinchStart * ((event as Event & { scale?: number }).scale ?? 1));
+    };
+    const onGestureEnd = (event: Event) => {
+      event.preventDefault();
+      pinching = false;
+    };
+    host.addEventListener("gesturestart", onGestureStart);
+    host.addEventListener("gesturechange", onGestureChange);
+    host.addEventListener("gestureend", onGestureEnd);
     const restyle = () => {
       const profile = itermRef.current;
       if (!profile) return;
-      const bold = applyItermProfile(term, profile, isLightScheme(), terminalFont(), seeThroughRef.current);
-      boldFilter = bold ? boldColorFilter(bold) : null;
+      const bold = applyItermProfile(term, profile, isLightScheme(), terminalFont(), seeThroughRef.current, zoom);
+      boldFilter = boldColorFilter(bold || undefined);
     };
     const profileReady = itermProfile().then((profile) => {
       if (closed || !profile) return;
@@ -369,8 +415,29 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
     };
     window.addEventListener(SCHEME_CHANGE_EVENT, onSchemeChange);
 
-    term.attachCustomWheelEventHandler(() => {
-      if (term.element?.classList.contains("enable-mouse-events")) return true;
+    const wheelReport = wheelReporter();
+    term.attachCustomWheelEventHandler((event) => {
+      if (event.ctrlKey) {
+        event.preventDefault();
+        if (!pinching) setZoom(zoom * Math.exp(-event.deltaY * 0.01));
+        return false;
+      }
+      if (term.element?.classList.contains("enable-mouse-events")) {
+        // One report per line scrolled, like iTerm (see wheelReports.ts).
+        const sgr =
+          (term as unknown as { _core?: { coreMouseService?: { activeEncoding?: string } } })
+            ._core?.coreMouseService?.activeEncoding === "SGR";
+        const cell = cellSize(term);
+        const screen = term.element.querySelector(".xterm-screen");
+        if (!sgr || !cell || !screen) return true;
+        const rect = screen.getBoundingClientRect();
+        const col = Math.min(term.cols, Math.max(1, Math.floor((event.clientX - rect.left) / cell.width) + 1));
+        const row = Math.min(term.rows, Math.max(1, Math.floor((event.clientY - rect.top) / cell.height) + 1));
+        const reports = wheelReport(event, cell.height, col, row);
+        if (reports) term.input(reports, true);
+        event.preventDefault();
+        return false;
+      }
       return term.buffer.active.type !== "alternate";
     });
 
@@ -434,6 +501,10 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
       observer.disconnect();
       outer.classList.remove("monocode-terminal--alt-screen");
       applySizeRef.current = () => {};
+      host.removeEventListener("gesturestart", onGestureStart);
+      host.removeEventListener("gesturechange", onGestureChange);
+      host.removeEventListener("gestureend", onGestureEnd);
+      if (zoomFrame) cancelAnimationFrame(zoomFrame);
       host.removeEventListener("copy", onCopy);
       host.removeEventListener("paste", onPaste);
       window.removeEventListener(SCHEME_CHANGE_EVENT, onSchemeChange);

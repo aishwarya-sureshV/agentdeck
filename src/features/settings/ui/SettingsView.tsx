@@ -58,6 +58,14 @@ import {
   type WorkspaceThemeId,
 } from "../model/workspaceThemes";
 import {
+  applyCodeTheme,
+  CODE_THEMES,
+  type CodeThemeId,
+  isCodeThemeId,
+  loadCodeTheme,
+  saveCodeTheme,
+} from "../model/codeThemes";
+import {
   applyChatBackground,
   applyChatBackgroundEmptyOpacity,
   applyChatBackgroundSessionOpacity,
@@ -2239,6 +2247,44 @@ function useAppearanceSettings(
   };
 }
 
+function CodeColorsRow({ dark }: { dark: boolean }) {
+  const [codeTheme, setCodeTheme] = useState<CodeThemeId>(loadCodeTheme);
+  return (
+    <Row
+      id="code-colors"
+      label="Code colors"
+      description="Syntax colors in the code and diff panes, in either layout."
+    >
+      <div className="w-48">
+        <Select
+          label="Code colors"
+          value={codeTheme}
+          options={CODE_THEMES.map((theme) => {
+            const palette = dark ? theme.dark : theme.light;
+            return {
+              value: theme.id,
+              label: theme.label,
+              icon: (
+                <span className="flex gap-0.5" aria-hidden="true">
+                  {[palette.keyword, palette.callable, palette.string].map((color) => (
+                    <span key={color} className="size-2 rounded-full" style={{ background: color }} />
+                  ))}
+                </span>
+              ),
+            };
+          })}
+          onChange={(value) => {
+            if (!isCodeThemeId(value)) return;
+            applyCodeTheme(value);
+            saveCodeTheme(value);
+            setCodeTheme(value);
+          }}
+        />
+      </div>
+    </Row>
+  );
+}
+
 function AppearancePage({ appearance }: { appearance: AppearanceSettings }) {
   const percent = Math.round(appearance.opacity * 100);
   const glassDisabled = useColorScheme() === "light";
@@ -2273,6 +2319,7 @@ function AppearancePage({ appearance }: { appearance: AppearanceSettings }) {
             onChange={appearance.onThemePreference}
           />
         </Row>
+        <CodeColorsRow dark={!glassDisabled} />
         {inset ? (
           <Row
             id="workspace-theme"

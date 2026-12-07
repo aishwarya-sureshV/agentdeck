@@ -94,7 +94,7 @@ repo. To get the same setup:
 - **Claude Code uses your palette:** set `"theme": "dark-ansi"` in
   `~/.claude.json`, or run `/theme` in Claude and choose
   "Dark mode (ANSI colors only)". Without it, Claude draws in its own fixed colors.
-- **Pi: one color per tool, faint tool names.** With the `pi-open-tui`
+- **Pi: grey tool names, fainter tool arguments.** With the `pi-open-tui`
   extension installed, apply `extras/pi-open-tui-tool-colors.patch`:
 
   ```bash
@@ -102,6 +102,33 @@ repo. To get the same setup:
   ```
 
   Updating the extension undoes it; apply it again afterwards.
+- **Pi: Claude-style input (soft grey line above and below), one-row footer (model name and live tok/s only), wrapping tool calls.** After the
+  tool-colors patch, apply `extras/pi-open-tui-layout.patch` the same way.
+- **Pi: bold green and purple, a bullet before each reply, compact sent
+  messages.** These edit Pi's own bundle, so they come as a script:
+
+  ```bash
+  python3 /path/to/agentdeck/extras/pi-core-look.py
+  ```
+
+  It is safe to run twice; run it again after updating Pi.
+- **Pi: cleaner todo list** (plain indented title, no progress bar, no strike-through), with the
+  `rpiv-todo` extension:
+
+  ```bash
+  cd ~/.pi/agent/npm/node_modules/rpiv-todo && patch -p1 < /path/to/agentdeck/extras/rpiv-todo-look.patch
+  ```
+- **Pi: a summary line after each turn,** like Claude's
+  "✻ Baked for 6s · done Friday, 4:26 PM":
+
+  ```bash
+  cp /path/to/agentdeck/extras/pi-turn-summary.ts ~/.pi/agent/extensions/turn-summary.ts
+  ```
+
+  Then run `/reload` in Pi. The line is saved with the session but never sent
+  to the model.
+- **Pi: no scrollbar line while scrolling:** set `"fullscreenScrollbar": "hidden"`
+  in `~/.pi/agent/settings.json`.
 - **Font:** install [JetBrains Mono](https://www.jetbrains.com/lp/mono/), or
   set `fontFamily` to a font you have.
 
