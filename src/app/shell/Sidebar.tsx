@@ -822,6 +822,8 @@ function SidebarComponent(props: Props) {
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [sessionListLimit, setSessionListLimit] = useState(LIST_PAGE_SIZE);
+  // Per-group mount limits so a huge folder doesn't mount every card at once.
+  const [groupLimits, setGroupLimits] = useState<Record<string, number>>({});
   const loadMoreRef = useRef<HTMLLIElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const pendingFolderSessionIds = useRef(new Set<string>());
@@ -1366,6 +1368,7 @@ function SidebarComponent(props: Props) {
 
   useEffect(() => {
     setSessionListLimit(LIST_PAGE_SIZE);
+    setGroupLimits({});
     const scroller = sessionsScrollRef.current;
     if (scroller) scroller.scrollTop = 0;
   }, [sessionListKey]);
@@ -2023,6 +2026,47 @@ function SidebarComponent(props: Props) {
   });
 
   // A session row, with the sessions it started hanging off a rail below it.
+  const renderGroupSessions = (key: string, sessions: SessionSummary[]) => {
+    const shown = listWindowSize(
+      sessions.length,
+      groupLimits[key] ?? LIST_PAGE_SIZE,
+      sessions.findIndex((session) => session.id === activeListedSessionId),
+    );
+    const hidden = sessions.length - shown;
+    return (
+      <>
+        {sessions.slice(0, shown).map((session) => (
+          <SessionListItem
+            key={session.id}
+            session={session}
+            cwd={cwd}
+            motion={sessionInsertMotion}
+          >
+            {renderSessionCard(session, true)}
+          </SessionListItem>
+        ))}
+        {hidden > 0 ? (
+          <li className="list-none">
+            <button
+              type="button"
+              data-no-drag
+              data-tauri-drag-region="false"
+              onClick={() =>
+                setGroupLimits((current) => ({
+                  ...current,
+                  [key]: shown + LIST_PAGE_SIZE,
+                }))
+              }
+              className="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] text-content/45 hover:bg-content/10 hover:text-content"
+            >
+              Show {Math.min(hidden, LIST_PAGE_SIZE)} more
+            </button>
+          </li>
+        ) : null}
+      </>
+    );
+  };
+
   const renderSessionCard = (session: SessionSummary, compact = false) => {
     const started = startedSessions.byParent.get(session.id);
     if (!started?.length) return renderSessionRow(session, compact);
@@ -3107,16 +3151,7 @@ function SidebarComponent(props: Props) {
                                   inset ? "pt-px" : "p-1"
                                 }`}
                               >
-                                {entry.sessions.map((session) => (
-                                  <SessionListItem
-                                    key={session.id}
-                                    session={session}
-                                    cwd={cwd}
-                                    motion={sessionInsertMotion}
-                                  >
-                                    {renderSessionCard(session, true)}
-                                  </SessionListItem>
-                                ))}
+                                {renderGroupSessions(entry.kind, entry.sessions)}
                               </ul>
                             ) : null}
                           </div>
@@ -3265,16 +3300,10 @@ function SidebarComponent(props: Props) {
                                     inset ? "pt-px" : "p-1"
                                   }`}
                                 >
-                                  {entry.sessions.map((session) => (
-                                    <SessionListItem
-                                      key={session.id}
-                                      session={session}
-                                      cwd={cwd}
-                                      motion={sessionInsertMotion}
-                                    >
-                                      {renderSessionCard(session, true)}
-                                    </SessionListItem>
-                                  ))}
+                                  {renderGroupSessions(
+                                    `folder:${entry.folder.id}`,
+                                    entry.sessions,
+                                  )}
                                 </ul>
                                 {onNew ? (
                                   <div
