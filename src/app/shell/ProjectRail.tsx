@@ -433,7 +433,14 @@ export function ProjectRail({
           data-tauri-drag-region="deep"
         >
           {trafficLightsVisible ? <div className="w-[78px] shrink-0" /> : null}
-          <DevModeSlot />
+          {column ? (
+            // Layout B: the column title shares the row with the nav.
+            <span className="min-w-0 flex-1 truncate px-3 text-[17px] font-semibold leading-6 tracking-tight text-content/90">
+              Projects
+            </span>
+          ) : (
+            <DevModeSlot />
+          )}
           <TabVisitNav
             canGoBack={canGoBack}
             canGoForward={canGoForward}
@@ -441,6 +448,11 @@ export function ProjectRail({
             onGoForward={onGoForward}
             onTogglePanel={settingsOpen ? undefined : onTogglePanel}
             panelActive
+            extra={
+              column && onOpenProject ? (
+                <AddProjectButton onOpenFolder={onOpenProject} />
+              ) : null
+            }
           />
         </div>
       )}
@@ -578,6 +590,7 @@ export function ProjectRail({
 
             <ProjectSection
               label="Projects"
+              hideHeader={column}
               items={groupedProjectSections.ungrouped}
               muteStatuses={muteStatuses}
               emptyLabel={
@@ -692,6 +705,7 @@ function ProjectSection({
   groupLogos,
   groupMascots,
   folded = false,
+  hideHeader = false,
 }: {
   label: string;
   items: RecentProject[];
@@ -714,10 +728,13 @@ function ProjectSection({
   groupLogos: ReturnType<typeof useTabGroupLogos>;
   groupMascots: Record<string, string>;
   folded?: boolean;
+  hideHeader?: boolean;
 }) {
   return (
     <div className={`shrink-0 ${folded ? "" : "mb-2"}`}>
-      <ProjectSectionHeader label={label} onAdd={onAdd} large={folded} />
+      {hideHeader ? null : (
+        <ProjectSectionHeader label={label} onAdd={onAdd} large={folded} />
+      )}
       {items.length === 0 && emptyLabel ? (
         <p className="px-4 pb-1 text-[11px] leading-tight text-content/40">
           {emptyLabel}
