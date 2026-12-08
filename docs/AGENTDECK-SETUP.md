@@ -5,13 +5,41 @@ agents; this file is their map. Patch reapply steps: `docs/LOCAL-PATCHES.md`.
 
 ## The repo
 
-- Local checkout: this folder (on the owner's Mac, `~/Documents/agentdeck`,
-  formerly `~/Documents/monocode`).
-- `origin` = https://github.com/aishwarya-sureshV/agentdeck (push here, `main`).
+- Local checkout: `~/Documents/agentdeck`. Open coding agents here to work on AgentDeck.
+- `origin` = https://github.com/aishwarya-sureshV/agentdeck (push here, `main`). **Public.**
 - `upstream` = https://github.com/hardbeat920/monocode (pull only, never push).
 - Code identifiers stay `monocode` (storage keys, `~/.config/monocode`, crate
   names). Renaming them would break saved settings and turn every upstream
   merge into conflicts. Only the product name (`AgentDeck`) and folder differ.
+
+## New machine (agent: do all of this)
+
+The owner will clone this repo and ask you to set it up. Do it end to end:
+
+1. Clone to `~/Documents/agentdeck` if not already there:
+   `git clone https://github.com/aishwarya-sureshV/agentdeck ~/Documents/agentdeck`
+2. Run `bash scripts/setup-machine.sh`. It checks the tools, copies the owner's
+   settings from `machine-setup/home/` into `~` (never overwriting existing
+   files), clones the `ponytail` pi package, adds the `upstream` remote, runs
+   `npm install`, and reapplies the pi patches.
+3. For every `TODO` line it prints: run the install command it gives, then run
+   the script again. Repeat until it exits 0. Stop and ask the owner only for:
+   - Xcode's install dialog or licence, and admin password prompts (Homebrew).
+   - Signing in: `pi` then `/login`, `claude`, `codex`. Never copy or ask for
+     auth files, tokens or keys.
+4. Start the app (the script prints the command) and confirm the window opens.
+5. Tell the owner: theme and accent picked in the app's Settings are stored per
+   machine; set them again there.
+
+If the owner already has settings on that machine and wants theirs replaced,
+run `bash scripts/setup-machine.sh --force` (old files kept as `*.pre-agentdeck`).
+
+What `machine-setup/home/` holds: `~/.config/monocode` (agents, terminal theme),
+`~/.pi/agent` (settings, models, open-tui, themes, extensions, skills, agents,
+AGENTS.md), and the global `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`.
+Never put secrets there (the repo is public): no `auth.json`, sessions, API
+keys or tokens. When the owner changes one of those settings on their main
+Mac, copy the file into `machine-setup/home/` at the same path and commit.
 
 ## Pull a MonoCode update into AgentDeck
 
@@ -30,29 +58,10 @@ agents; this file is their map. Patch reapply steps: `docs/LOCAL-PATCHES.md`.
 Do the update, then `node scripts/pi-patches/apply.mjs`. Details and failure
 handling: `docs/LOCAL-PATCHES.md`.
 
-## New machine
+## Moving the checkout
 
-Tools (versions in use on the owner's Mac):
-- Xcode (or Command Line Tools) — `xcode-select --install`
-- Homebrew
-- Node.js 20+ (26.8 in use) and npm
-- Rust stable via rustup (1.97 in use)
-- Agent CLIs, each installed and signed in: pi (`@earendil-works/pi-coding-agent`,
-  1.8), Claude Code, Codex. See `docs/providers.md`.
-
-Steps:
-1. `git clone https://github.com/aishwarya-sureshV/agentdeck ~/Documents/agentdeck`
-2. `cd ~/Documents/agentdeck && git remote add upstream https://github.com/hardbeat920/monocode`
-3. `npm install`
-4. Copy the owner's settings from the old machine (not secrets):
-   - `~/.config/monocode/` (terminal theme, agents)
-   - `~/.pi/agent/` minus `auth.json` and `sessions/`: settings.json, models.json,
-     extensions/, skills/, themes/, AGENTS.md. Sign in to pi again instead of
-     copying `auth.json`.
-   - `~/.pi/patch-*.sh` (older pi patches run by `apply.mjs`)
-   - The "Local patches" lines in `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`
-5. `node scripts/pi-patches/apply.mjs`
-6. Run: `npx tauri dev --config '{"identifier":"com.monocode.iterm-dev","productName":"MonoCode iTerm Dev"}'`
-
-App settings made in the UI (theme, accent) live in the webview's local
-storage and do not travel; set them again in Settings.
+Cargo caches absolute paths. After moving the folder, if `tauri dev` fails with
+"failed to read plugin permissions … old path", clean the crates that cache it:
+`grep -rl '<old path>' target/debug/build/*/output` names them, then
+`cargo clean -p <crate>` for each. Also update the pi-codex-bridge path in
+`~/.pi/agent/settings.json` (`setup-machine.sh` does this).

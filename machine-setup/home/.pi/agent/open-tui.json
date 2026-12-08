@@ -1,0 +1,47 @@
+{
+  "enabled": true,
+  "header": true,
+  "inlineFooter": false,
+  "copyButtons": false,
+  "settingsLanguage": "en",
+  "cursorStyle": "block",
+  "icons": {
+    "mode": "unicode"
+  },
+  "footerCwdFormat": "auto",
+  "footerSegments": {
+    "cwd": false,
+    "hostname": false,
+    "sessionName": false,
+    "gitBranch": false,
+    "gitStatus": false,
+    "gitCommit": false,
+    "runtime": false,
+    "context": true,
+    "contextBar": false,
+    "tokens": false,
+    "cost": false,
+    "liveTps": false,
+    "extensionSegments": false,
+    "extensionStatuses": false,
+    "capitalizeProviderName": true,
+    "nerdIconSpacing": false
+  },
+  "telemetry": {
+    "enabled": false,
+    "tps": true,
+    "ttft": false,
+    "duration": true,
+    "tokens": false,
+    "stalls": false,
+    "cost": false
+  },
+  "thinkingPeek": {
+    "lines": 1
+  },
+  "toolView": {
+    "mode": "compact",
+    "extensionTools": true,
+    "exclude": []
+  }
+}

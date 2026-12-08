@@ -1,0 +1,30 @@
+{
+  "collapseChangelog": false,
+  "defaultThinkingLevel": "xhigh",
+  "hideThinkingBlock": true,
+  "lastChangelogVersion": "1.8.0",
+  "packages": [
+    "npm:rpiv-todo",
+    "../../dev/ponytail",
+    "npm:pi-open-tui",
+    "../../Documents/agentdeck/extras/pi-codex-bridge"
+  ],
+  "quietStartup": false,
+  "terminal": {
+    "clearOnShrink": true,
+    "showTerminalProgress": true
+  },
+  "theme": "open-tui-lavender",
+  "thinkingBudgets": {
+    "high": 32768,
+    "max": 131072,
+    "xhigh": 65536
+  },
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-open-tui\",\"scope\":\"user\"}": "0.4.9"
+  },
+  "tuiMode": "fullscreen",
+  "cacheWarming": "streaming",
+  "fullscreenScrollbar": "hidden",
+  "fullscreenExitOutput": "transcript"
+}

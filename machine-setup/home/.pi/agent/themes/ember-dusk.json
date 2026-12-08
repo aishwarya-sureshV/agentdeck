@@ -1,0 +1,80 @@
+{
+  "$schema": "https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/src/modes/interactive/theme/theme-schema.json",
+  "name": "ember-dusk",
+  "vars": {
+    "copper": "#ffb86a",
+    "copperDim": "#f08c3a",
+    "rose": "#ff8fc0",
+    "periwinkle": "#8fb4ff",
+    "warn": "#ff9f4a",
+    "green": "#a6e07a",
+    "red": "#ff6b63",
+    "muted": "#d4c4b4",
+    "dim": "#b5a292",
+    "fg": "#f5ebe0"
+  },
+  "colors": {
+    "accent": "copper",
+    "border": "copperDim",
+    "borderAccent": "copper",
+    "borderMuted": "dim",
+    "success": "green",
+    "error": "red",
+    "warning": "warn",
+    "muted": "muted",
+    "dim": "dim",
+    "text": "fg",
+    "thinkingText": "muted",
+
+    "selectedBg": "#4a372c",
+    "userMessageBg": "",
+    "userMessageText": "copper",
+    "customMessageBg": "",
+    "customMessageText": "",
+    "customMessageLabel": "rose",
+    "toolPendingBg": "",
+    "toolSuccessBg": "",
+    "toolErrorBg": "",
+    "toolTitle": "copper",
+    "toolOutput": "fg",
+
+    "mdHeading": "copper",
+    "mdLink": "periwinkle",
+    "mdLinkUrl": "dim",
+    "mdCode": "warn",
+    "mdCodeBlock": "green",
+    "mdCodeBlockBorder": "dim",
+    "mdQuote": "muted",
+    "mdQuoteBorder": "dim",
+    "mdHr": "dim",
+    "mdListBullet": "copper",
+
+    "toolDiffAdded": "green",
+    "toolDiffRemoved": "red",
+    "toolDiffContext": "muted",
+
+    "syntaxComment": "dim",
+    "syntaxKeyword": "warn",
+    "syntaxFunction": "copper",
+    "syntaxVariable": "periwinkle",
+    "syntaxString": "green",
+    "syntaxNumber": "rose",
+    "syntaxType": "periwinkle",
+    "syntaxOperator": "",
+    "syntaxPunctuation": "",
+
+    "thinkingOff": "dim",
+    "thinkingMinimal": "muted",
+    "thinkingLow": "copperDim",
+    "thinkingMedium": "copper",
+    "thinkingHigh": "rose",
+    "thinkingXhigh": "red",
+
+    "bashMode": "warn"
+  },
+  "export": {
+    "pageBg": "#20140f",
+    "cardBg": "#3c2f28",
+    "infoBg": "#2e2019"
+  }
+}

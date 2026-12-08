@@ -1,0 +1,28 @@
+{
+  "claude": {
+    "new": "claude",
+    "resume": "claude --resume {id}"
+  },
+  "codex": {
+    "new": "codex",
+    "resume": "codex resume {id}"
+  },
+  "cursor": {
+    "new": "cursor-agent",
+    "resume": "cursor-agent --resume {id}"
+  },
+  "devin": {
+    "new": "devin"
+  },
+  "grok": {
+    "new": "grok"
+  },
+  "opencode": {
+    "new": "opencode",
+    "resume": "opencode --session {id}"
+  },
+  "pi": {
+    "new": "pi --model codex/gpt-6.2-sol || pi",
+    "resume": "pi --session {id}"
+  }
+}

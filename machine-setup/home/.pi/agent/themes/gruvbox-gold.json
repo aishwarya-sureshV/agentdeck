@@ -1,0 +1,83 @@
+{
+  "$schema": "https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/src/modes/interactive/theme/theme-schema.json",
+  "name": "gruvbox-gold",
+  "vars": {
+    "gold": "#e8a765",
+    "goldDim": "#8b7358",
+    "orange": "#d9b972",
+    "bg": "#0e0d0b",
+    "bgSoft": "#24211d",
+    "fg": "#ddd6cb",
+    "muted": "#8b8279",
+    "dim": "#6d655c",
+    "green": "#86b784",
+    "red": "#d4796f",
+    "emerald": "#7cc7c0",
+    "violet": "#a78bca",
+    "purple": "#a78bca"
+  },
+  "colors": {
+    "accent": "gold",
+    "border": "goldDim",
+    "borderAccent": "gold",
+    "borderMuted": "dim",
+    "success": "green",
+    "error": "red",
+    "warning": "orange",
+    "muted": "muted",
+    "dim": "dim",
+    "text": "fg",
+    "thinkingText": "muted",
+
+    "selectedBg": "bgSoft",
+    "userMessageBg": "",
+    "userMessageText": "fg",
+    "customMessageBg": "",
+    "customMessageText": "",
+    "customMessageLabel": "emerald",
+    "toolPendingBg": "",
+    "toolSuccessBg": "",
+    "toolErrorBg": "",
+    "toolTitle": "fg",
+    "toolOutput": "fg",
+
+    "mdHeading": "gold",
+    "mdLink": "purple",
+    "mdLinkUrl": "dim",
+    "mdCode": "violet",
+    "mdCodeBlock": "green",
+    "mdCodeBlockBorder": "dim",
+    "mdQuote": "muted",
+    "mdQuoteBorder": "dim",
+    "mdHr": "dim",
+    "mdListBullet": "violet",
+
+    "toolDiffAdded": "green",
+    "toolDiffRemoved": "red",
+    "toolDiffContext": "muted",
+
+    "syntaxComment": "dim",
+    "syntaxKeyword": "orange",
+    "syntaxFunction": "emerald",
+    "syntaxVariable": "emerald",
+    "syntaxString": "green",
+    "syntaxNumber": "purple",
+    "syntaxType": "violet",
+    "syntaxOperator": "",
+    "syntaxPunctuation": "",
+
+    "thinkingOff": "dim",
+    "thinkingMinimal": "muted",
+    "thinkingLow": "goldDim",
+    "thinkingMedium": "gold",
+    "thinkingHigh": "orange",
+    "thinkingXhigh": "red",
+
+    "bashMode": "orange"
+  },
+  "export": {
+    "pageBg": "#0e0d0b",
+    "cardBg": "#171613",
+    "infoBg": "#211b13"
+  }
+}

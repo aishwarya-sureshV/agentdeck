@@ -1,0 +1,79 @@
+{
+  "$schema": "https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/src/modes/interactive/theme/theme-schema.json",
+  "name": "lavender-dusk",
+  "vars": {
+    "accent": "#d8a6ff",
+    "accentDim": "#b57ef0",
+    "warn": "#ff9a2e",
+    "fg": "#f0e0b8",
+    "muted": "#d0bf9e",
+    "dim": "#b8a88a",
+    "green": "#d0d43a",
+    "red": "#ff5a45",
+    "aqua": "#a8e090"
+  },
+  "colors": {
+    "accent": "accent",
+    "border": "accentDim",
+    "borderAccent": "accent",
+    "borderMuted": "dim",
+    "success": "green",
+    "error": "red",
+    "warning": "warn",
+    "muted": "muted",
+    "dim": "dim",
+    "text": "fg",
+    "thinkingText": "muted",
+
+    "selectedBg": "#3c3836",
+    "userMessageBg": "",
+    "userMessageText": "accent",
+    "customMessageBg": "",
+    "customMessageText": "",
+    "customMessageLabel": "accent",
+    "toolPendingBg": "",
+    "toolSuccessBg": "",
+    "toolErrorBg": "",
+    "toolTitle": "accent",
+    "toolOutput": "fg",
+
+    "mdHeading": "accent",
+    "mdLink": "aqua",
+    "mdLinkUrl": "dim",
+    "mdCode": "warn",
+    "mdCodeBlock": "green",
+    "mdCodeBlockBorder": "dim",
+    "mdQuote": "muted",
+    "mdQuoteBorder": "dim",
+    "mdHr": "dim",
+    "mdListBullet": "accent",
+
+    "toolDiffAdded": "green",
+    "toolDiffRemoved": "red",
+    "toolDiffContext": "muted",
+
+    "syntaxComment": "dim",
+    "syntaxKeyword": "warn",
+    "syntaxFunction": "accent",
+    "syntaxVariable": "aqua",
+    "syntaxString": "green",
+    "syntaxNumber": "accentDim",
+    "syntaxType": "aqua",
+    "syntaxOperator": "",
+    "syntaxPunctuation": "",
+
+    "thinkingOff": "dim",
+    "thinkingMinimal": "muted",
+    "thinkingLow": "accentDim",
+    "thinkingMedium": "accent",
+    "thinkingHigh": "warn",
+    "thinkingXhigh": "red",
+
+    "bashMode": "warn"
+  },
+  "export": {
+    "pageBg": "#282828",
+    "cardBg": "#3c3836",
+    "infoBg": "#32302f"
+  }
+}
