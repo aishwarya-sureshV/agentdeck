@@ -64,6 +64,20 @@ npx playwright test tests/browser/sidebar-b.spec.ts --project=chromium
 - The Add-project dialog first nested the Bitbucket sign-in form inside its own form, which is
   invalid HTML. It is now a plain container.
 
+### Found by the user in the real window
+
+- **Commit added a third pane.** With sessions split side by side, a commit opened as one more
+  pane. A commit now opens as its own full page, like a pull request. Its close button, Back,
+  another page, or a different tab brings the panes back unchanged.
+- **Commits did nothing on the PR page.** The commit opened behind the page. Now any page drawn
+  over the workspace (pull request, Inbox, Notes, Automations, Search) steps aside.
+- **Files did nothing on the Automations page.** Same cause, same fix, in `onOpenFile`.
+- **"Workspace" label.** The project name is now the working-copies button (name ⇅); the second
+  row is gone. A picked worktree's branch shows after the name.
+- Evidence: `sidebar-b.spec.ts` "from the … page" tests open the PR, Inbox, Notes and
+  Automations pages, then click a commit and a file from the sidebar (8 tests). The commit page is
+  checked to be full width. Screenshot `28-commit-page-from-pr.png`.
+
 ## Open items
 
 1. **Pull / publish placement**: kept as today (Changes header branch ⋯ menu and

@@ -67,8 +67,12 @@ export function SidebarWorktreeSwitcher({
   switchError,
   project,
   worktrees: worktreesEnabled = true,
+  label,
 }: {
   cwd: string;
+  /** Names the button in place of "Workspace": the project's name, with the
+   * picked worktree's branch after it. */
+  label?: ReactNode;
   project?: WorktreeSwitcherProject;
   /** Off for projects without local Git, such as remote ones: the project
    * menu then has no worktree submenu. */
@@ -490,7 +494,7 @@ export function SidebarWorktreeSwitcher({
           aria-expanded={open}
           aria-busy={pending || creating}
           disabled={creating}
-          title={worktreeTitle}
+          title={label ? `${cwd}\n${worktreeTitle}` : worktreeTitle}
           onClick={() => {
             if (open) closePicker();
             else openPicker();
@@ -500,9 +504,26 @@ export function SidebarWorktreeSwitcher({
             event.preventDefault();
             openPicker();
           }}
-          className="-ml-1.5 flex h-6.5 min-w-0 max-w-full items-center gap-2 rounded-md px-1.5 text-sm font-medium leading-tight hover:bg-content/8 aria-expanded:bg-content/8"
+          className={`flex h-6.5 min-w-0 items-center rounded-md text-sm font-medium leading-tight hover:bg-content/8 aria-expanded:bg-content/8${
+            label
+              ? " -mx-1 max-w-[70%] shrink-0 gap-1 px-1"
+              : " -ml-1.5 max-w-full gap-2 px-1.5"
+          }`}
         >
-          <span className="min-w-0 truncate">{title}</span>
+          {label ? (
+            <>
+              <span className="min-w-0 truncate font-semibold text-content">
+                {label}
+              </span>
+              {focus ? (
+                <span className="min-w-0 shrink-[2] truncate font-normal text-content/45">
+                  {title}
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <span className="min-w-0 truncate">{title}</span>
+          )}
           {busyIcon ?? (
             <ChevronsUpDown className="size-3.5 shrink-0 text-content/45" />
           )}

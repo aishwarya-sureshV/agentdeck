@@ -2473,10 +2473,10 @@ function SidebarComponent({
       ref={(el) => {
         slideRefs.current[0] = el;
       }}
-      className="flex shrink-0 select-none flex-col gap-1 px-2.5 pb-2 pt-2.5"
+      className="flex shrink-0 select-none flex-col px-2.5 py-2.5"
       data-tauri-drag-region="deep"
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-1.5">
         <span className="project-card-logo grid shrink-0 place-items-center">
           <CurrentProjectIcon
             cwd={cwd}
@@ -2484,14 +2484,27 @@ function SidebarComponent({
             mascotClassName="size-3"
           />
         </span>
-        <span
-          title={cwd}
-          className="min-w-0 truncate text-sm font-semibold leading-tight text-content"
-        >
-          {projectLabel}
-        </span>
+        {/* The name opens the working copies menu (worktrees). */}
+        {!remoteProject && cwd && cwd !== "~" ? (
+          <SidebarWorktreeSwitcher
+            worktrees
+            label={projectLabel}
+            cwd={cwd}
+            tabStats={worktreeTabStats}
+            onSelect={onSelectWorkspace}
+            pending={workspaceSwitchPending}
+            switchError={workspaceSwitchError}
+          />
+        ) : (
+          <span
+            title={cwd}
+            className="min-w-0 truncate text-sm font-semibold leading-tight text-content"
+          >
+            {projectLabel}
+          </span>
+        )}
         {codeHost ? (
-          <span className="shrink-0 rounded bg-content/10 px-1.5 py-0.5 text-[10px] leading-none text-content/60">
+          <span className="min-w-6 shrink-[4] truncate rounded bg-content/10 px-1.5 py-0.5 text-[10px] leading-none text-content/60">
             {CODE_HOST_LABELS[codeHost]}
           </span>
         ) : null}
@@ -2499,18 +2512,6 @@ function SidebarComponent({
         <WorkspaceTitleActions onSearch={onGoToFile} />
         {collapseCardButton}
       </div>
-      {!remoteProject && cwd && cwd !== "~" ? (
-        <div className="flex min-w-0 items-center pl-7">
-          <SidebarWorktreeSwitcher
-            worktrees
-            cwd={cwd}
-            tabStats={worktreeTabStats}
-            onSelect={onSelectWorkspace}
-            pending={workspaceSwitchPending}
-            switchError={workspaceSwitchError}
-          />
-        </div>
-      ) : null}
     </div>
   );
 

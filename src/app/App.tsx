@@ -259,7 +259,7 @@ import {
   newTerminalWorkspaceTab,
   nextTerminalTitle,
   openChangesTab,
-  openCommitTab,
+  type CommitTabSource,
   newAgentTab,
   openEditorTab,
   openSessionChangesTab,
@@ -869,6 +869,10 @@ const SearchView = lazySurface(
   },
   { suspense: false },
 );
+const CommitDiff = lazySurface(async () => {
+  const module = await import("../features/source-control/ui/CommitDiff");
+  return { default: module.CommitDiff };
+});
 const AddProjectDialog = lazySurface(
   async () => {
     const module = await import("../features/projects/ui/AddProjectDialog");
@@ -1333,6 +1337,12 @@ function Workspace({
   const openingInboxSessions = useRef(new Map<string, Promise<string>>());
   const [notesViewOpen, setNotesViewOpen] = useState(false);
   const [automationsViewOpen, setAutomationsViewOpen] = useState(false);
+  // A commit opened from the sidebar shows as its own page, like a PR.
+  const [commitPage, setCommitPage] = useState<{
+    cwd: string;
+    projectCwd: string;
+    commit: CommitTabSource;
+  } | null>(null);
   const [openAppViews, setOpenAppViews] = useState<AppView[]>([]);
   // Monos open as title tabs in the inset layout, by Mono id.
   const [openMonoTabs, setOpenMonoTabs] = useState<string[]>([]);
@@ -2874,6 +2884,7 @@ function Workspace({
     ) => {
       if (id !== activeTabIdRef.current) beginTabSwitch(id);
       closeMonoView();
+      setCommitPage(null);
       const tab = tabsRef.current.find((entry) => entry.id === id);
       const nextFocusedId =
         tab &&
@@ -4607,32 +4618,45 @@ function Workspace({
     [activeTabId],
   );
 
-  const onOpenCommit = useCallback(
-    (commit: GitHistoryCommit, pin?: boolean) => {
-      setTabs((prev) =>
-        prev.map((tab) =>
-          tab.id === activeTabId
-            ? openCommitTab(
-                tab,
-                gitCwdRef.current,
-                {
-                  sha: commit.sha,
-                  shortSha: commit.shortSha,
-                  subject: commit.subject,
-                  author: commit.author,
-                  timestamp: commit.timestamp,
-                  parents: commit.parents,
-                },
-                sidebarCwdRef.current,
-                pin,
-              )
-            : tab,
-        ),
-      );
-      setComposerFocused(false);
-    },
-    [activeTabId],
-  );
+  const onOpenCommit = useCallback((commit: GitHistoryCommit) => {
+    closeMonoView();
+    setSearchViewOpen(false);
+    setInboxViewOpen(false);
+    setNotesViewOpen(false);
+    setAutomationsViewOpen(false);
+    setSettingsOpen(false);
+    setCommitPage({
+      cwd: gitCwdRef.current,
+      projectCwd: sidebarCwdRef.current,
+      commit: {
+        sha: commit.sha,
+        shortSha: commit.shortSha,
+        subject: commit.subject,
+        author: commit.author,
+        timestamp: commit.timestamp,
+        parents: commit.parents,
+      },
+    });
+    setComposerFocused(false);
+  }, []);
+  // Any other page, or a different tab, replaces the commit page.
+  useEffect(() => {
+    if (
+      searchViewOpen ||
+      settingsOpen ||
+      inboxViewOpen ||
+      notesViewOpen ||
+      automationsViewOpen
+    )
+      setCommitPage(null);
+  }, [
+    searchViewOpen,
+    settingsOpen,
+    inboxViewOpen,
+    notesViewOpen,
+    automationsViewOpen,
+  ]);
+  useEffect(() => setCommitPage(null), [activeTabId]);
 
   const onShowSourceControl = useCallback(() => {
     setSidebarTab("changes");
@@ -6910,6 +6934,12 @@ function Workspace({
   const onOpenFile = useCallback<OpenFileFn>(
     (path, navigation, options) => {
       closeMonoView();
+      // The file opens in the workspace, so pages drawn over it step aside.
+      setSearchViewOpen(false);
+      setInboxViewOpen(false);
+      setNotesViewOpen(false);
+      setAutomationsViewOpen(false);
+      setCommitPage(null);
       void (async () => {
         const fileCwd = gitCwdRef.current;
         const fileProjectCwd = sidebarCwdRef.current;
@@ -12543,6 +12573,10 @@ function Workspace({
   );
 
   const onRailBack = useCallback(() => {
+    if (commitPage) {
+      setCommitPage(null);
+      return;
+    }
     if (settingsOpen) {
       onCloseSettings();
       return;
@@ -12570,6 +12604,7 @@ function Workspace({
     }
     onVisitBack();
   }, [
+    commitPage,
     onCloseSettings,
     onVisitBack,
     closeMonoView,
@@ -13905,6 +13940,7 @@ function Workspace({
     inboxViewOpen ||
     notesViewOpen ||
     automationsViewOpen;
+  const workspaceCovered = chromeSurfaceOpen || !!commitPage;
   const compactProjectRail = collapsedProjectRailMode === "compact";
   const compactRailActive = compactProjectRail && !projectRailOpen;
   const compactTitleNavigation =
@@ -14149,6 +14185,7 @@ function Workspace({
       onFileDeleted={onFileDeleted}
       canGoBack={
         !!monoViewId ||
+        !!commitPage ||
         tabVisitNav.canBack ||
         searchViewOpen ||
         settingsOpen ||
@@ -14297,29 +14334,12 @@ function Workspace({
                 >
                   <div
                     className={
-                      searchViewOpen ||
-                      settingsOpen ||
-                      inboxViewOpen ||
-                      notesViewOpen ||
-                      automationsViewOpen
+                      workspaceCovered
                         ? "hidden"
                         : "flex min-h-0 min-w-0 flex-1 flex-col"
                     }
-                    aria-hidden={
-                      searchViewOpen ||
-                      settingsOpen ||
-                      inboxViewOpen ||
-                      notesViewOpen ||
-                      automationsViewOpen
-                    }
-                    inert={
-                      searchViewOpen ||
-                      settingsOpen ||
-                      inboxViewOpen ||
-                      notesViewOpen ||
-                      automationsViewOpen ||
-                      undefined
-                    }
+                    aria-hidden={workspaceCovered}
+                    inert={workspaceCovered || undefined}
                   >
                     {!IS_MAC ? (
                       <MenuBar
@@ -14588,6 +14608,7 @@ function Workspace({
                                 !inboxViewOpen &&
                                 !notesViewOpen &&
                                 !automationsViewOpen &&
+                                !commitPage &&
                                 !monoViewId &&
                                 activeLinkedWorkItemPanel?.sessionId ===
                                   panel.sessionId
@@ -14698,6 +14719,18 @@ function Workspace({
                         recents={recents}
                         onClose={onLeaveNotes}
                         onToggleSidebar={onToggleSidebar}
+                      />
+                    </AppViewSurface>
+                  ) : null}
+                  {commitPage && !chromeSurfaceOpen ? (
+                    <AppViewSurface active>
+                      <CommitDiff
+                        key={commitPage.commit.sha}
+                        cwd={commitPage.cwd}
+                        sha={commitPage.commit.sha}
+                        commit={commitPage.commit}
+                        projectCwd={commitPage.projectCwd}
+                        onClose={() => setCommitPage(null)}
                       />
                     </AppViewSurface>
                   ) : null}

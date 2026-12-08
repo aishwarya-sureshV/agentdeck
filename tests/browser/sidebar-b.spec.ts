@@ -325,3 +325,43 @@ test("commit box: ⌘↩ commits, split menu lists push and PR", async ({ page }
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Generate commit message" })).toBeVisible();
 });
+
+// Pages drawn over the workspace (PR, Inbox, Notes, Automations, Search)
+// must step aside when the sidebar opens a commit or a file.
+const PAGES: [string, (page: Page) => Promise<void>][] = [
+  ["pull request", async (page) => {
+    await page.getByRole("tab", { name: "Changes" }).click();
+    await page.getByText("Pull request 14", { exact: true }).click();
+    await expect(page.getByText("Adds the session-expiry banner.")).toBeVisible();
+  }],
+  ["inbox", (page) => page.getByRole("button", { name: /^Inbox/ }).first().click()],
+  ["notes", (page) => page.getByRole("button", { name: /^Notes/ }).first().click()],
+  ["automations", (page) => page.getByRole("button", { name: /^Automations/ }).first().click()],
+];
+
+for (const [name, openPage] of PAGES) {
+  test(`from the ${name} page, a commit opens as its own page`, async ({ page }) => {
+    await open(page);
+    await openPage(page);
+    await page.getByRole("tab", { name: "Changes" }).click();
+    await page.locator("[data-commit-sha]").first().click();
+    await expect(page.getByRole("heading", { name: "Fixture commit 1" })).toBeVisible();
+    // A full page: the session panes behind it are hidden, not split.
+    // (a split pane beside the session would be well under half this wide).
+    const heading = page.getByRole("heading", { name: "Fixture commit 1" });
+    expect((await heading.evaluate((el) => el.closest("[aria-hidden=false]")!.getBoundingClientRect().width))).toBeGreaterThan(700);
+    if (name === "pull request") await shot(page, "28-commit-page-from-pr");
+    await page.locator("[data-commit-sha]").nth(1).click();
+    await expect(page.getByRole("heading", { name: "Fixture commit 2" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Fixture commit 1" })).toHaveCount(0);
+  });
+
+  test(`from the ${name} page, a file opens`, async ({ page }) => {
+    await open(page);
+    await openPage(page);
+    await page.getByRole("tab", { name: "Files" }).click();
+    await page.getByRole("treeitem", { name: /README\.md/ }).click();
+    await expect(page.getByRole("tab", { name: /README\.md/ }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: /^(Inbox|Notes|Automations)$/ })).toHaveCount(0);
+  });
+}

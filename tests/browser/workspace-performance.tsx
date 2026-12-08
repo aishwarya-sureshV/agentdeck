@@ -220,6 +220,13 @@ const fixtureInvoke = async (
   const cwd = String(args.cwd ?? projectRoot);
   if (command === "list_project_files") return filesFor(cwd);
   if (command === "read_text_file") return source;
+  if (command === "list_dir")
+    return ["README.md", "Banner.tsx"].map((name) => ({
+      name,
+      path: `${String(args.path)}/${name}`,
+      isDir: false,
+      ignored: false,
+    }));
   if (command === "git_diff_stats")
     return { files: 1, additions: 1, deletions: 1 };
   if (command === "git_diff_index" || command === "git_diff_files")
