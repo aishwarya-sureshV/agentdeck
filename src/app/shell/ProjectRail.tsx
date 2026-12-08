@@ -1051,9 +1051,13 @@ function ProjectCard({
       ref={(el) => sortable.setItemRef(item.path, el)}
       data-selected={selected || undefined}
       className={`reorder-item project-reorder-item group relative flex touch-none items-stretch rounded-md px-2 ${
-        folded ? "h-9 border border-stroke" : "h-8"
+        folded ? "project-sheet project-sheet-folded h-11 px-3" : "h-8"
       } ${
-        selected ? "bg-selection-strong text-content" : "opacity-65"
+        selected
+          ? "bg-selection-strong text-content"
+          : folded
+            ? "text-content/80"
+            : "opacity-65"
       } cursor-default`}
       onPointerDown={(event) => {
         if (event.button !== 0) return;

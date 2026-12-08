@@ -204,9 +204,9 @@ export function GitChangesPanel({
       ref={paneRef}
       className="flex h-full min-h-0 flex-1 flex-col overflow-hidden"
     >
+      {historyLists ? null : (
       <PaneHeader compact={compactHeader} role="toolbar" aria-label="Changes">
-        {/* Layout B shows the branch under the project title instead. */}
-        {historyLists ? null : <span className="shrink-0">Changes</span>}
+        <span className="shrink-0">Changes</span>
         {status ? (
           <span
             role="status"
@@ -217,7 +217,6 @@ export function GitChangesPanel({
         ) : null}
         {index?.branch ? (
           <div className="relative ml-auto flex min-w-0 items-center gap-2">
-            {historyLists ? null : (
             <span className="flex min-w-0 items-center gap-1 text-[11px] text-content/50">
               <GitBranch className="size-3 shrink-0" strokeWidth={1.75} />
               <span className="min-w-0 truncate">{index.branch}</span>
@@ -232,7 +231,6 @@ export function GitChangesPanel({
                 </span>
               ) : null}
             </span>
-            )}
             <button
               ref={branchMenuRef}
               type="button"
@@ -287,6 +285,7 @@ export function GitChangesPanel({
           <span className="ml-auto" />
         )}
       </PaneHeader>
+      )}
       <ChangedFiles
         cwd={cwd}
         textHarness={textHarness}
@@ -1750,6 +1749,77 @@ function useDiffIndex(
   }, [cwd, enabled, nonce]);
 
   return { index, reload };
+}
+
+/** The branch actions menu on its own, for the layout B card header. */
+export function BranchActionsMenu({
+  cwd,
+  index,
+  className,
+}: {
+  cwd: string;
+  index: GitDiffIndex | null;
+  className?: string;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const canPull = Boolean(index?.remote) && Boolean(index?.upstream);
+  const pull = async () => {
+    setBusy(true);
+    try {
+      await gitPull(cwd);
+      notifyGitChanged();
+      invalidateWatchedFiles();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+      setOpen(false);
+    }
+  };
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        aria-haspopup="menu"
+        aria-label="Branch actions"
+        aria-expanded={open}
+        disabled={busy}
+        onClick={() => setOpen((v) => !v)}
+        className={className}
+      >
+        {busy ? (
+          <Loader className="size-3.5 animate-spin" strokeWidth={1.75} />
+        ) : (
+          <MoreHorizontal className="size-4" strokeWidth={2} />
+        )}
+      </button>
+      {open ? (
+        <Popover
+          anchor={ref}
+          align="end"
+          onDismiss={() => setOpen(false)}
+          role="menu"
+          aria-label="Branch actions"
+          className="min-w-36 p-1"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            disabled={busy || !canPull}
+            title={canPull ? undefined : "This branch needs a remote and upstream before it can pull"}
+            onClick={() => void pull()}
+            className="flex h-7 w-full items-center gap-2 rounded-lg px-2 text-left text-[12px] text-content hover:bg-content/10 disabled:opacity-40"
+          >
+            <RefreshCw className="size-3.5" strokeWidth={1.75} />
+            Pull
+          </button>
+        </Popover>
+      ) : null}
+    </>
+  );
 }
 
 /** Branch and sync state for a header line; reads share the panel's in-flight

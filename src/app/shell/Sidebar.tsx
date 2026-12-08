@@ -228,7 +228,10 @@ import {
 import { SessionsEmpty } from "../../features/sessions/ui/SessionsEmpty";
 import { SidebarUpdateFooter } from "./SidebarUpdate";
 import { SourceControl } from "../../features/source-control/ui/SourceControl";
-import { useGitBranchStatus } from "../../features/source-control/ui/GitChangesPanel";
+import {
+  BranchActionsMenu,
+  useGitBranchStatus,
+} from "../../features/source-control/ui/GitChangesPanel";
 import { GitHistoryGraph } from "../../features/source-control/ui/GitHistoryGraph";
 import { GithubStarPrompt } from "./GithubStarPrompt";
 import {
@@ -2538,7 +2541,9 @@ function SidebarComponent(props: Props) {
       ref={(el) => {
         slideRefs.current[0] = el;
       }}
-      className="flex shrink-0 cursor-grab select-none flex-col px-2.5 py-2.5 active:cursor-grabbing"
+      className={`flex shrink-0 cursor-grab select-none flex-col active:cursor-grabbing ${
+        cardCollapsed ? "h-11 justify-center px-3" : "px-3 pt-3 pb-2.5"
+      }`}
       // Dragging a card's header moves the card among the open ones.
       data-card-drag
       // A folded card opens from anywhere on its header but its buttons.
@@ -2579,10 +2584,17 @@ function SidebarComponent(props: Props) {
           </span>
         )}
         <span className="min-w-0 flex-1" />
+        {branchStatus?.branch && !cardCollapsed && !remoteProject ? (
+          <BranchActionsMenu
+            cwd={cwd}
+            index={branchStatus}
+            className="grid size-6 shrink-0 place-items-center rounded-md text-content/50 hover:bg-content/8 hover:text-content disabled:opacity-40 aria-expanded:bg-content/10 aria-expanded:text-content"
+          />
+        ) : null}
         <WorkspaceTitleActions onNew={onNew} />
         {collapseCardButton}
       </div>
-      {branchStatus?.branch ? (
+      {branchStatus?.branch && !cardCollapsed ? (
         <span className="mt-0.5 flex min-w-0 items-center gap-1 pl-[26px] text-[11px] leading-tight text-content/50">
           <GitBranch className="size-3 shrink-0" strokeWidth={1.75} />
           <span className="min-w-0 truncate">{branchStatus.branch}</span>
@@ -2823,8 +2835,8 @@ function SidebarComponent(props: Props) {
       <div
         className={
           stacked
-            ? `project-sheet flex min-h-0 flex-col overflow-hidden rounded-[18px]${
-                cardCollapsed ? " shrink-0" : " flex-1"
+            ? `project-sheet flex min-h-0 flex-col overflow-hidden${
+                cardCollapsed ? " project-sheet-folded shrink-0" : " flex-1"
               }`
             : "contents"
         }
