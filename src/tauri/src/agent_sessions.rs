@@ -150,11 +150,14 @@ fn list(home: &Path, cwd: &str) -> Vec<AgentSession> {
     ];
     let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = guard.get_or_insert_with(HashMap::new);
+    let scanned: Vec<PathBuf> = sources.iter().map(|(_, dir, _)| dir.clone()).collect();
     let mut found = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for (harness, dir, recursive) in sources {
         let mut files = Vec::new();
         jsonl_files(&dir, recursive, &mut files);
         for path in files {
+            seen.insert(path.clone());
             let Ok(meta) = std::fs::metadata(&path) else { continue };
             let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
             let parsed = match cache.get(&path) {
@@ -178,10 +181,15 @@ fn list(home: &Path, cwd: &str) -> Vec<AgentSession> {
             });
         }
     }
+    // Files deleted since the last scan leave the cache; it tracks what is on
+    // disk under the scanned folders, not every file ever seen. Entries for
+    // other projects' Claude/pi folders survive until their next scan.
+    cache.retain(|path, _| seen.contains(path) || !scanned.iter().any(|dir| path.starts_with(dir)));
     found
 }
 
-#[tauri::command]
+/// Off the main thread: it walks every Codex day folder and stats each file.
+#[tauri::command(async)]
 pub fn agent_sessions(cwd: String) -> Vec<AgentSession> {
     match crate::dirs_home() {
         Some(home) => list(Path::new(&home), &cwd),

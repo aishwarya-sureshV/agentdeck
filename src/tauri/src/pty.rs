@@ -124,10 +124,12 @@ impl Drop for PtyHost {
     }
 }
 
-#[tauri::command]
+/// Off the main thread: forking a shell (and terminating a previous one) is
+/// slow enough to stutter the UI when many sessions restore at once.
+#[tauri::command(async)]
 pub fn pty_spawn(
     app: AppHandle,
-    host: State<PtyHost>,
+    host: State<'_, PtyHost>,
     id: String,
     cwd: String,
     cols: u16,
@@ -161,16 +163,23 @@ pub fn pty_spawn(
     }
 }
 
+/// A blocking write to a PTY whose program stopped reading (or a paste that
+/// fills the kernel buffer) must not hold the main thread: write off it, as
+/// `harness_write` does.
 #[tauri::command]
-pub fn pty_write(host: State<PtyHost>, id: String, data: String) -> Result<(), String> {
+pub async fn pty_write(host: State<'_, PtyHost>, id: String, data: String) -> Result<(), String> {
     let live = host
         .get(&id)
         .ok_or_else(|| "Terminal is not running".to_string())?;
-    let mut writer = live.writer.lock().unwrap_or_else(|e| e.into_inner());
-    writer
-        .write_all(data.as_bytes())
-        .and_then(|_| writer.flush())
-        .map_err(|e| format!("Failed to write to terminal: {e}"))
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut writer = live.writer.lock().unwrap_or_else(|e| e.into_inner());
+        writer
+            .write_all(data.as_bytes())
+            .and_then(|_| writer.flush())
+            .map_err(|e| format!("Failed to write to terminal: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Terminal write task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -226,8 +235,9 @@ pub fn pty_status(host: State<'_, PtyHost>, id: String) -> Result<PtyStatus, Str
     }
 }
 
-#[tauri::command]
-pub fn pty_kill(host: State<PtyHost>, id: String) -> Result<(), String> {
+/// `async` dispatch keeps kill reachable while a write is blocked.
+#[tauri::command(async)]
+pub fn pty_kill(host: State<'_, PtyHost>, id: String) -> Result<(), String> {
     if let Some(live) = host.remove(&id) {
         terminate(live.pid);
         #[cfg(unix)]

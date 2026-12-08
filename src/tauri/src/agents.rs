@@ -67,7 +67,8 @@ fn on_path(command: &str, path: &str) -> bool {
 }
 
 /// Agents from the config whose `new` command is installed, for the picker.
-#[tauri::command]
+/// Off the main thread: the first call can wait on the login shell (5 s).
+#[tauri::command(async)]
 pub fn installed_agents() -> Vec<String> {
     let path = crate::harness::gui_search_path();
     agents()
