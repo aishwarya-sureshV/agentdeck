@@ -334,6 +334,24 @@ export function gitCommitFileDiff(
   return invoke<GitFileDiff>("git_commit_file_diff", { cwd, sha, relative });
 }
 
+/** A file's bytes at a commit, or at its parent with `before`. */
+export async function gitCommitFileBlob(
+  cwd: string,
+  sha: string,
+  relative: string,
+  before: boolean,
+): Promise<Uint8Array> {
+  const buffer = await invoke<ArrayBuffer | string>("git_commit_file_blob", {
+    cwd,
+    sha,
+    relative,
+    before,
+  });
+  return typeof buffer === "string"
+    ? Uint8Array.from(atob(buffer), (char) => char.charCodeAt(0))
+    : new Uint8Array(buffer);
+}
+
 export function gitStageContents(
   cwd: string,
   relative: string,

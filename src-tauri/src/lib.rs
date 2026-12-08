@@ -382,6 +382,7 @@ pub fn run() {
             fs::git_revert_commit,
             fs::git_remote_urls,
             fs::git_commit_file_diff,
+            fs::git_commit_file_blob,
             fs::git_stage_file,
             fs::git_stage_contents,
             fs::git_unstage_file,

@@ -77,6 +77,17 @@ npx playwright test tests/browser/sidebar-b.spec.ts --project=chromium
 - Evidence: `sidebar-b.spec.ts` "from the … page" tests open the PR, Inbox, Notes and
   Automations pages, then click a commit and a file from the sidebar (8 tests). The commit page is
   checked to be full width. Screenshot `28-commit-page-from-pr.png`.
+- **Commit page opens on Summary**, with Code one click away.
+- **Images in commits.** A changed image shows Before and After instead of "Binary file
+  changed" (new `git_commit_file_blob` command; bytes are sniffed, so only real images show).
+  Screenshot `29-commit-image.png`.
+- **Markdown Preview.** When a commit changes `.md` files, the Hunks / Full file switch gains
+  Preview, which renders each one as it reads after the commit. Screenshot
+  `30-commit-markdown-preview.png`.
+- **Rust (or any big file) had no colours in Full file.** Diffs over 250 KB skipped highlighting
+  entirely; now the stretches around each change are highlighted.
+- **Removed lines orange, not red.** Not a bug: the dev app has Settings → Appearance → Diff
+  colours set to High contrast, a blue/orange colour-blind palette. Default is red/green.
 
 ## Open items
 

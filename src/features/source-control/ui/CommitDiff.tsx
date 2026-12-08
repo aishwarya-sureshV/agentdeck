@@ -11,6 +11,7 @@ import {
   X,
 } from "../../../shared/ui/icons";
 import {
+  gitCommitFileBlob,
   gitCommitFileDiff,
   gitCommitFiles,
   gitCommitMessage,
@@ -45,6 +46,9 @@ import { forEachConcurrent } from "../../../shared/lib/concurrent";
 import type { UnifiedFileDiff } from "../model/unifiedDiff";
 import { prepareUnifiedDiff } from "../model/diffWorker";
 import { UnifiedDiffView, type UnifiedDiffFileModel } from "./UnifiedDiffView";
+import type { DiffMedia } from "../model/unifiedDiffDocument";
+import { MarkdownDocumentPreview } from "../../sessions/ui/MarkdownDocumentPreview";
+import { isImagePath, sniffImageMime } from "../../files/model/filePreview";
 
 type Props = {
   cwd: string;
@@ -58,18 +62,56 @@ type Props = {
 };
 
 type CommitTab = "summary" | "code";
-type DiffMode = "hunks" | "full";
+type DiffMode = "hunks" | "full" | "preview";
 const NO_ACTION = () => {};
 let commitTreeView: "tree" | "list" = "tree";
 
 type LoadedDiff = {
   binary: boolean;
   tooLarge: boolean;
+  media?: DiffMedia;
   unified: UnifiedFileDiff | null;
   error?: string;
 };
 
 const DIFF_LOAD_CONCURRENCY = 4;
+
+// ponytail: image URLs live for the app session; commits are immutable, so a
+// reopened commit reuses them. Revoke per view if memory ever matters.
+const imageUrls = new Map<string, string | undefined>();
+
+async function imageUrl(
+  cwd: string,
+  sha: string,
+  relative: string,
+  before: boolean,
+): Promise<string | undefined> {
+  const key = `${cwd}\0${sha}\0${relative}\0${before}`;
+  if (imageUrls.has(key)) return imageUrls.get(key);
+  const bytes = await gitCommitFileBlob(cwd, sha, relative, before).catch(
+    () => new Uint8Array(),
+  );
+  // Sniffed, not trusted from the name: only real raster images are shown.
+  const mime = bytes.length ? sniffImageMime(bytes) : null;
+  const url = mime
+    ? URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }))
+    : undefined;
+  imageUrls.set(key, url);
+  return url;
+}
+
+async function loadImagePair(
+  cwd: string,
+  sha: string,
+  relative: string,
+  status: string,
+): Promise<DiffMedia> {
+  const [before, after] = await Promise.all([
+    status === "added" ? undefined : imageUrl(cwd, sha, relative, true),
+    status === "deleted" ? undefined : imageUrl(cwd, sha, relative, false),
+  ]);
+  return { before, after };
+}
 
 export function CommitDiff({
   cwd,
@@ -79,7 +121,7 @@ export function CommitDiff({
   projectCwd,
   onClose,
 }: Props) {
-  const [tab, setTab] = useState<CommitTab>("code");
+  const [tab, setTab] = useState<CommitTab>("summary");
   const [diffMode, setDiffMode] = useState<DiffMode>("hunks");
   const [focus, setFocus] = useState<string | undefined>();
   const [treeView, setTreeView] = useState(commitTreeView);
@@ -151,6 +193,10 @@ export function CommitDiff({
                   binary: diff.binary,
                   tooLarge: diff.tooLarge,
                   unified,
+                  media:
+                    diff.binary && isImagePath(file.relative)
+                      ? await loadImagePair(cwd, sha, file.relative, diff.status)
+                      : undefined,
                 };
               } catch (caught: unknown) {
                 failed = true;
@@ -199,6 +245,7 @@ export function CommitDiff({
         label: file.relative,
         binary: loaded?.binary,
         tooLarge: loaded?.tooLarge,
+        media: loaded?.media,
         emptyMessage:
           loaded == null
             ? "Loading…"
@@ -257,6 +304,24 @@ export function CommitDiff({
   if (!commit)
     return <UnifiedDiffView files={models} totals={totals} visible={visible} />;
 
+  // Markdown files as they read after the commit, for "Preview".
+  const markdown = files.flatMap((file) => {
+    const unified = diffs.get(file.relative)?.unified;
+    if (!/\.(md|mdx|markdown)$/i.test(file.relative) || !unified) return [];
+    const lines = unified.lines.filter(
+      (line) => line.kind === "add" || line.kind === "context",
+    );
+    if (!lines.length) return [];
+    return [
+      {
+        id: file.relative,
+        path: file.path,
+        text: lines.map((line) => line.text).join("\n"),
+      },
+    ];
+  });
+  const mode = diffMode === "preview" && !markdown.length ? "hunks" : diffMode;
+
   // Rows take each file's counted lines once its diff has loaded.
   const treeFiles = files.map((file) => {
     const model = models.find((entry) => entry.id === file.relative);
@@ -274,8 +339,9 @@ export function CommitDiff({
         totals={totals}
         tab={tab}
         onTab={setTab}
-        diffMode={diffMode}
+        diffMode={mode}
         onDiffMode={setDiffMode}
+        canPreview={markdown.length > 0}
         onClose={onClose}
       />
       {tab === "summary" ? (
@@ -315,6 +381,14 @@ export function CommitDiff({
             </FileSection>
           </div>
           <div className="relative min-h-0 min-w-0 flex-1">
+            {mode === "preview" ? (
+              <MarkdownPreviews
+                cwd={cwd}
+                files={markdown}
+                focus={focus}
+                visible={visible}
+              />
+            ) : (
             <UnifiedDiffView
               files={models}
               totals={totals}
@@ -323,6 +397,7 @@ export function CommitDiff({
               initialExpansion="first"
               focusId={focus}
             />
+            )}
           </div>
         </div>
       )}
@@ -357,6 +432,7 @@ function CommitHeader({
   onTab,
   diffMode,
   onDiffMode,
+  canPreview,
   onClose,
 }: {
   cwd: string;
@@ -368,6 +444,8 @@ function CommitHeader({
   onTab: (tab: CommitTab) => void;
   diffMode: DiffMode;
   onDiffMode: (mode: DiffMode) => void;
+  /** The commit changes Markdown, which "Preview" renders. */
+  canPreview: boolean;
   onClose?: () => void;
 }) {
   const remote = useOriginRemote(cwd);
@@ -524,7 +602,10 @@ function CommitHeader({
               aria-label="Diff context"
               className="ml-auto flex items-center self-center rounded-md border border-content/10 bg-content/[0.03] p-0.5"
             >
-              {(["hunks", "full"] as const).map((mode) => (
+              {(canPreview
+                ? (["hunks", "full", "preview"] as const)
+                : (["hunks", "full"] as const)
+              ).map((mode) => (
                 <button
                   key={mode}
                   type="button"
@@ -536,7 +617,11 @@ function CommitHeader({
                       : "text-content/45 hover:text-content/70"
                   }`}
                 >
-                  {mode === "hunks" ? "Hunks" : "Full file"}
+                  {mode === "hunks"
+                    ? "Hunks"
+                    : mode === "full"
+                      ? "Full file"
+                      : "Preview"}
                 </button>
               ))}
             </div>
@@ -590,6 +675,54 @@ function CommitSummary({
           <p className="text-[13px] text-content/45">No description</p>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Each changed Markdown file, rendered as it reads after the commit. */
+function MarkdownPreviews({
+  cwd,
+  files,
+  focus,
+  visible,
+}: {
+  cwd: string;
+  files: { id: string; path: string; text: string }[];
+  focus?: string;
+  visible: boolean;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus || !visible) return;
+    root.current
+      ?.querySelector(`[data-preview-file="${CSS.escape(focus)}"]`)
+      ?.scrollIntoView({ block: "start" });
+  }, [focus, visible]);
+  return (
+    <div
+      ref={root}
+      className="absolute inset-0 overflow-y-auto overscroll-none p-3"
+    >
+      {files.map((file) => (
+        <section
+          key={file.id}
+          data-preview-file={file.id}
+          aria-label={`${file.id} preview`}
+          className="mb-3 overflow-hidden rounded-md border border-stroke"
+        >
+          <header className="border-b border-stroke bg-content/[0.03] px-3 py-2 text-[12px] text-content/70">
+            {file.id}
+          </header>
+          <div className="px-6 py-4">
+            <MarkdownDocumentPreview
+              text={file.text}
+              metadataLabel="Metadata"
+              cwd={cwd}
+              documentPath={file.path}
+            />
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

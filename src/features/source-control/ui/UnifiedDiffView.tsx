@@ -38,6 +38,7 @@ import {
   ReviewDocumentBuilder,
   type ReviewDocument,
   type ReviewRow,
+  type DiffMedia,
   type UnifiedDiffFileModel,
 } from "../model/unifiedDiffDocument";
 import {
@@ -676,7 +677,9 @@ const ReviewRowView = memo(function ReviewRowView({
   if (row.type === "notice")
     return (
       <div className={className} style={style}>
-        {lane === "code" ? (
+        {lane === "code" && row.media ? (
+          <DiffMediaPair media={row.media} />
+        ) : lane === "code" ? (
           <span className="px-3 text-[12px] text-content/45">{row.text}</span>
         ) : null}
       </div>
@@ -996,5 +999,38 @@ function useVisibleHighlights(
       requests.current.clear();
     },
     [],
+  );
+}
+
+/** Before and after of a changed image, side by side, pinned to the left as
+ * the code lane scrolls sideways. */
+function DiffMediaPair({ media }: { media: DiffMedia }) {
+  return (
+    <div className="sticky left-0 flex h-full w-[min(100%,56rem)] gap-3 p-3">
+      {(["before", "after"] as const).map((side) => (
+        <figure key={side} className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <figcaption
+            className={`text-[11px] ${
+              side === "before" ? "text-diff-del-fg" : "text-diff-add-fg"
+            }`}
+          >
+            {side === "before" ? "Before" : "After"}
+          </figcaption>
+          <div className="grid min-h-0 flex-1 place-items-center rounded-md border border-stroke bg-content/[0.03]">
+            {media[side] ? (
+              <img
+                src={media[side]}
+                alt={side === "before" ? "Before" : "After"}
+                className="max-h-full max-w-full object-contain"
+              />
+            ) : (
+              <span className="text-[12px] text-content/40">
+                {side === "before" ? "Added in this commit" : "Deleted"}
+              </span>
+            )}
+          </div>
+        </figure>
+      ))}
+    </div>
   );
 }

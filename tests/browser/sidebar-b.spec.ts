@@ -365,3 +365,21 @@ for (const [name, openPage] of PAGES) {
     await expect(page.getByRole("region", { name: /^(Inbox|Notes|Automations)$/ })).toHaveCount(0);
   });
 }
+
+test("commit page: summary first, images, Markdown preview", async ({ page }) => {
+  await open(page);
+  await page.getByRole("tab", { name: "Changes" }).click();
+  await page.locator("[data-commit-sha]").first().click();
+  await expect(page.getByText("Explains why the fixture changed.")).toBeVisible();
+  await page.getByRole("tab", { name: /^Code/ }).click();
+  await page.getByRole("button", { name: /logo\.png/ }).first().click();
+  for (const side of ["Before", "After"])
+    await expect(page.getByRole("img", { name: side })).toHaveJSProperty("naturalWidth", 1);
+  await shot(page, "29-commit-image");
+  await page.getByRole("button", { name: "Preview" }).click();
+  const preview = page.getByRole("region", { name: "docs/GUIDE.md preview" });
+  await expect(preview.getByRole("heading", { name: "Guide" })).toBeVisible();
+  await expect(preview.getByText("A bold new intro.")).toBeVisible();
+  await expect(preview.getByText("Old intro.")).toHaveCount(0);
+  await shot(page, "30-commit-markdown-preview");
+});

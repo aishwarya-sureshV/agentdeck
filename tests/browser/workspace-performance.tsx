@@ -316,7 +316,23 @@ const fixtureInvoke = async (
       { ...filesFor(cwd)[0], path: `${cwd}/server/api.ts`, relative: "server/api.ts", name: "api.ts", additions: 12, deletions: 3 },
       { ...filesFor(cwd)[0], path: `${cwd}/server/api.test.ts`, relative: "server/api.test.ts", name: "api.test.ts", additions: 6, deletions: 1 },
       { ...filesFor(cwd)[0], path: `${cwd}/portal/Banner.tsx`, relative: "portal/Banner.tsx", name: "Banner.tsx", status: "added", additions: 31, deletions: 0 },
+      { ...filesFor(cwd)[0], path: `${cwd}/docs/GUIDE.md`, relative: "docs/GUIDE.md", name: "GUIDE.md", additions: 1, deletions: 1 },
+      { ...filesFor(cwd)[0], path: `${cwd}/docs/logo.png`, relative: "docs/logo.png", name: "logo.png", additions: 0, deletions: 0 },
     ];
+  if (command === "git_commit_file_diff" && args.relative === "docs/GUIDE.md")
+    return {
+      ...filesFor(cwd)[0],
+      status: "modified",
+      original: "# Guide\n\nOld intro.\n\n- one\n",
+      current: "# Guide\n\nA **bold** new intro.\n\n- one\n",
+      binary: false,
+      tooLarge: false,
+    };
+  if (command === "git_commit_file_diff" && args.relative === "docs/logo.png")
+    return { ...filesFor(cwd)[0], status: "modified", original: "", current: "", binary: true, tooLarge: false };
+  // A 1×1 PNG, as base64 the way a connected machine sends bytes.
+  if (command === "git_commit_file_blob")
+    return "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
   if (command === "git_commit_file_diff")
     return {
       ...filesFor(cwd)[0],

@@ -1054,6 +1054,39 @@ pub async fn git_commit_file_diff(
     .map_err(|e| e.to_string())?
 }
 
+/// A file's bytes at a commit (`before`: at its first parent), for image
+/// previews in the commit view. Empty when the file did not exist there.
+#[tauri::command]
+pub async fn git_commit_file_blob(
+    cwd: String,
+    sha: String,
+    relative: String,
+    before: bool,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = crate::background_work::read(move || {
+        git_commit_file_blob_for(&expand_home(&cwd), &sha, &relative, before)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+fn git_commit_file_blob_for(
+    root: &Path,
+    sha: &str,
+    relative: &str,
+    before: bool,
+) -> Result<Vec<u8>, String> {
+    let relative = resolve_repo_path(root, relative)?;
+    let sha = git_peel_commit(root, sha)?;
+    let rev = if before { format!("{sha}^") } else { sha };
+    let bytes = git_blob(root, &format!("{rev}:{relative}")).unwrap_or_default();
+    if bytes.len() as u64 > MAX_PREVIEW_BYTES {
+        return Err("File is too large to preview".into());
+    }
+    Ok(bytes)
+}
+
 /// Stage a changed file (`git add`).
 #[tauri::command]
 pub async fn git_stage_file(cwd: String, relative: String) -> Result<(), String> {
@@ -9873,6 +9906,22 @@ mod tests {
             "feature"
         );
         assert_eq!(git_head_branch(&repo.0).as_deref(), Some("feature"));
+    }
+
+    #[test]
+    fn commit_file_blob_reads_both_sides() {
+        let dir = tmp("commit-blob");
+        let r = &dir.0;
+        if !init_git_commit(r, &[("a.png", "old")]) {
+            return;
+        }
+        std::fs::write(r.join("a.png"), [0u8, 1, 2]).unwrap();
+        assert!(git(r, &["commit", "-qam", "img"]));
+        let head = git_stdout(r, &["rev-parse", "HEAD"]).unwrap();
+        let head = head.trim();
+        assert_eq!(git_commit_file_blob_for(r, head, "a.png", false).unwrap(), vec![0, 1, 2]);
+        assert_eq!(git_commit_file_blob_for(r, head, "a.png", true).unwrap(), b"old".to_vec());
+        assert!(git_commit_file_blob_for(r, head, "../x", false).is_err());
     }
 
     // Sidebar B QA: the states the Changes tab renders, from a real repo.

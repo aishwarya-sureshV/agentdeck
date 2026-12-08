@@ -21,6 +21,7 @@ export type SyntaxToken = {
 
 const MAX_DIFF_HIGHLIGHT_CHARS = 250_000;
 const SYNTAX_TREE_BUDGET_MS = 100;
+const CONTEXT_LINES = 200;
 
 export function highlightSource(
   text: string,
@@ -62,33 +63,48 @@ export async function highlightDiffFile(
   const map = new Map<UnifiedLine, SyntaxToken[]>();
   if (file.binary || file.tooLarge) return map;
 
-  const original: UnifiedLine[] = [];
-  const current: UnifiedLine[] = [];
-  let originalChars = 0;
-  let currentChars = 0;
-  for (const block of file.blocks) {
-    for (const line of block.lines) {
-      if (line.kind === "hunk") continue;
-      if (line.kind !== "add") {
-        original.push(line);
-        originalChars += line.text.length + 1;
-      }
-      if (line.kind !== "del") {
-        current.push(line);
-        currentChars += line.text.length + 1;
-      }
-      // Rendering remains complete; only decorative parsing is skipped.
-      if (
-        originalChars > MAX_DIFF_HIGHLIGHT_CHARS ||
-        currentChars > MAX_DIFF_HIGHLIGHT_CHARS
-      ) {
-        return map;
-      }
-    }
-  }
-
+  const lines = file.blocks.flatMap((block) =>
+    block.lines.filter((line) => line.kind !== "hunk"),
+  );
+  const chars = lines.reduce((sum, line) => sum + line.text.length + 1, 0);
+  // A huge diff (a big file shown whole) is parsed only around its changes,
+  // each stretch on its own, so the changed lines still get colours.
+  const segments =
+    chars > MAX_DIFF_HIGHLIGHT_CHARS ? changedStretches(lines) : [lines];
   const language = await languageForPath(file.path);
+  for (const segment of segments) highlightSegment(map, segment, language);
+  return map;
+}
 
+/** Lines within `CONTEXT_LINES` of an added or deleted line, as runs. */
+function changedStretches(lines: readonly UnifiedLine[]): UnifiedLine[][] {
+  const near = new Uint8Array(lines.length);
+  lines.forEach((line, index) => {
+    if (line.kind !== "add" && line.kind !== "del") return;
+    const end = Math.min(lines.length, index + CONTEXT_LINES + 1);
+    for (let at = Math.max(0, index - CONTEXT_LINES); at < end; at++)
+      near[at] = 1;
+  });
+  const stretches: UnifiedLine[][] = [];
+  let chars = 0;
+  lines.forEach((line, index) => {
+    if (!near[index]) return;
+    const last = stretches[stretches.length - 1];
+    if (last && near[index - 1]) last.push(line);
+    else stretches.push([line]);
+    chars += line.text.length + 1;
+  });
+  // ponytail: a commit that rewrites a whole huge file stays plain.
+  return chars > MAX_DIFF_HIGHLIGHT_CHARS ? [] : stretches;
+}
+
+function highlightSegment(
+  map: Map<UnifiedLine, SyntaxToken[]>,
+  lines: readonly UnifiedLine[],
+  language: Extension | null,
+) {
+  const original = lines.filter((line) => line.kind !== "add");
+  const current = lines.filter((line) => line.kind !== "del");
   const originalTokens = highlightSource(
     original.map((line) => line.text).join("\n"),
     language,
@@ -104,7 +120,6 @@ export async function highlightDiffFile(
     (line) => line.kind === "del",
   );
   assignLineTokens(map, current, currentTokens, (line) => line.kind !== "del");
-  return map;
 }
 
 function assignLineTokens(

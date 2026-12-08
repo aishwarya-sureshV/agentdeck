@@ -93,6 +93,27 @@ describe("highlightDiffFile", () => {
     });
     expect(tokens.size).toBe(0);
   });
+
+  it("colours the changes in a huge file shown whole", async () => {
+    const filler = Array.from({ length: 12_000 }, (_, index) => ({
+      kind: "context" as const,
+      text: `const value${index} = ${index}; // padding to pass the cap`,
+      oldNumber: index + 1,
+      newNumber: index + 1,
+    }));
+    const added = {
+      kind: "add" as const,
+      text: "const changed = 1;",
+      oldNumber: null,
+      newNumber: 12_001,
+    };
+    const tokens = await highlightDiffFile({
+      path: "large.ts",
+      blocks: [{ kind: "hunk", lines: [...filler, added] }],
+    });
+    expect(token(tokens.get(added), "const")?.color).toBe(KEYWORD);
+    expect(tokens.has(filler[0])).toBe(false);
+  });
 });
 
 function token(

@@ -13,6 +13,8 @@ export type UnifiedDiffFileModel = {
   binary?: boolean;
   tooLarge?: boolean;
   emptyMessage?: string;
+  /** Image URLs a binary file shows in place of its notice. */
+  media?: DiffMedia;
   additions: number;
   deletions: number;
   blocks: UnifiedBlock[];
@@ -21,7 +23,10 @@ export type UnifiedDiffFileModel = {
   canStageHunk?: boolean;
 };
 
+export type DiffMedia = { before?: string; after?: string };
+
 export const DIFF_FILE_HEADER_PX = 40;
+export const DIFF_MEDIA_PX = 320;
 export const DIFF_FILE_GAP_PX = 8;
 
 type RowBase = { key: string; fileId: string; height: number };
@@ -30,7 +35,7 @@ export type ReviewRow = RowBase &
     | { type: "file" }
     | { type: "line"; line: UnifiedLine; stagePos?: number }
     | { type: "hunk"; text: string }
-    | { type: "notice"; text: string }
+    | { type: "notice"; text: string; media?: DiffMedia }
     | { type: "gap" }
   );
 export type ReviewHunk = {
@@ -49,6 +54,7 @@ export type ReviewDocument = RowLayout & {
 type CachedBody = {
   blocks: UnifiedBlock[];
   message: string | undefined;
+  media: DiffMedia | undefined;
   stageable: boolean;
   rows: ReviewRow[];
   columns: number;
@@ -87,6 +93,7 @@ export class ReviewDocumentBuilder {
         !body ||
         body.blocks !== file.blocks ||
         body.message !== message ||
+        body.media !== file.media ||
         body.stageable !== stageable
       ) {
         body = buildBody(file, message, stageable);
@@ -148,8 +155,9 @@ function buildBody(
       type: "notice",
       key: `notice:${file.id}`,
       fileId: file.id,
-      height: 44,
+      height: file.media ? DIFF_MEDIA_PX : 44,
       text: message,
+      media: file.media,
     });
   else
     file.blocks.forEach((block, index) => {
@@ -206,6 +214,7 @@ function buildBody(
   return {
     blocks: file.blocks,
     message,
+    media: file.media,
     stageable,
     rows,
     columns,
