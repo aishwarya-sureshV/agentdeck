@@ -478,28 +478,55 @@ html.is-mac.has-native-glass.has-native-glass-tint:not(.theme-light)
   mask-image: radial-gradient(circle at 13px 1px, transparent 4.5px, black 5px);
 }
 
-/* Layout B: every project is a glass sheet in the popover material (see
-   Popover's FRAME + GlassBackdrop): blur-xl behind, a 2% content fill, a 10%
-   content hairline and shadow-xl. Folded projects are short sheets of it. */
+/* Layout B: every project is a frosted sheet. The column behind is one flat
+   colour, so real backdrop blur has nothing to frost; the frost is painted:
+   a lighter fill, a top-down sheen, a faint grain (::before) and the
+   popover's hairline and shadow. Folded projects are short sheets of it. */
 .project-sheet {
+  position: relative;
   isolation: isolate;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--color-content) 2%, transparent);
-  -webkit-backdrop-filter: blur(24px);
-  backdrop-filter: blur(24px);
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-content) 11%, transparent),
+      color-mix(in srgb, var(--color-content) 5%, transparent) 160px
+    ),
+    color-mix(in srgb, var(--color-content) 3%, var(--color-background-base));
   border: 1px solid color-mix(in srgb, var(--color-content) 10%, transparent);
   box-shadow:
-    0 20px 25px -5px rgb(0 0 0 / 0.1),
-    0 8px 10px -6px rgb(0 0 0 / 0.1);
+    inset 0 1px 0 color-mix(in srgb, white 10%, transparent),
+    0 20px 25px -5px rgb(0 0 0 / 0.25),
+    0 8px 10px -6px rgb(0 0 0 / 0.25);
+}
+.project-sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+  opacity: 0.06;
 }
 .project-sheet-folded {
   border-radius: 12px;
 }
 .project-sheet-folded:not([data-selected]):hover {
-  background: color-mix(in srgb, var(--color-content) 5%, transparent);
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-content) 14%, transparent),
+      color-mix(in srgb, var(--color-content) 8%, transparent)
+    ),
+    color-mix(in srgb, var(--color-content) 3%, var(--color-background-base));
 }
 html.theme-light .project-sheet {
   background: var(--color-background-base);
+}
+html.theme-light .project-sheet::before {
+  display: none;
 }
 /* Inside the cards column a card's list hands the wheel on at its ends, or
    the column could only scroll from a card's header. */
