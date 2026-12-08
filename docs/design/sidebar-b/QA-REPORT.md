@@ -40,11 +40,11 @@ npx playwright test tests/browser/sidebar-b.spec.ts --project=chromium
 | Dark, light, workspace theme | Pass | `qa/01-shell-dark.png`, `qa/02-light.png`, `qa/03-workspace-theme-harbor.png` |
 | Inset layout | Pass, unchanged (B applies to the classic layout only) | `qa/04-inset-layout.png` |
 | No remote / no PRs / no project | Pass: chip hidden, PR section empty, rail empty state | `qa/10-no-remote-no-prs.png`, `qa/11-no-project.png` |
-| No git repo / detached HEAD / no commits | Partial: the Commits section renders nothing without history. Not driven in the harness. | — |
-| 0 / 1 / 50+ files; long branch, project, commit and PR titles truncate | Pass for commits (45), PRs (24) and long titles; no sideways overflow in the column (asserted) | `qa/06-changes-tab.png`, `qa/18-narrow.png` |
-| Staged / unstaged / untracked / renamed / binary / huge diff | Not re-tested: the working-changes list is today's `GitChangesPanel`, unchanged | — |
-| Worktree switch, create worktree | Not re-tested: `SidebarWorktreeSwitcher` is reused unchanged | — |
-| Commit / Commit & Push / ⌘↩ / generate message | Not re-tested: the commit box is unchanged | — |
+| No git repo / detached HEAD / no commits | Pass. Backend: `sidebar_b_no_repo_detached_head_and_no_commits` (fs.rs) on real repos. A non-repo gives no files, no branch, no history and no remotes; detached HEAD labels the copy with its short sha; no commits gives an untracked file and empty history. UI: "No uncommitted changes" / "No commits yet", sha shown in the header. | `qa/23-not-a-git-repo.png`, `qa/24-detached-head.png`, `qa/25-no-commits.png` |
+| 0 / 1 / 50+ files; long branch, project, commit and PR titles truncate | Pass: 0, 1 and 60 changed files, 45 commits, 24 PRs, a long file path and a long worktree branch; no sideways overflow (asserted) | `qa/06-changes-tab.png`, `qa/18-narrow.png`, `qa/22-sixty-files.png`, `qa/26-working-copies.png` |
+| Staged / unstaged / untracked / deleted / renamed / binary / huge diff | Pass. Backend: `sidebar_b_changes_panel_states_from_a_real_repo` (fs.rs) checks each status and staged/unstaged flag. A rename is a staged delete plus a staged add (`--no-renames`, existing behaviour). A binary file gives `binary`; a file over 8 MB gives `tooLarge` and no contents. UI: Staged Changes / Changes groups inside the card, "Binary file changed", "Diff is too large to display". | `qa/19-git-states.png`, `qa/20-huge-diff.png`, `qa/21-binary-diff.png` |
+| Worktree switch, create worktree | Partial. Backend: the 10 existing `worktrees::tests` (create, isolate changes, reuse branches, remove) pass. UI: the Working copies popover opens from the card, lists both copies with the long branch truncated, takes arrow keys, and closes on Escape. Switching while a session runs and creating from the popover need the real window (below). | `qa/26-working-copies.png` |
+| Commit / Commit & Push / ⌘↩ / generate message | Partial. Backend: `sidebar_b_commit_push_revert_against_a_bare_remote` commits, pushes to a local bare remote (ahead 1 → 0, `headPushed`), reads stats, remote URLs and commit files, and reverts. UI: ⌘↩ in the card's message box sends `git_commit` with the message (asserted from recorded calls). The split menu lists Commit & Push, Commit, Push & Create PR and Amend Last Commit (push items disabled without a remote, as designed). The generate button is present and named. Running generate and the PR step need the real window. | `qa/27-commit-menu.png` |
 | Commit opens the main view; second click reuses the tab; file tree scrolls the diff; Hunks / Full file | Pass | `qa/07-commit-summary.png`, `qa/08-commit-code.png` |
 | PR opens InboxDetail; unread dot clears | Pass. Merge, Ask, checks and CI repair are InboxDetail's own and unchanged. | `qa/09-pr-detail.png` |
 | Bitbucket: no creds, bad token, Data Center URL, Jira reuse, rate limit, offline | Pass. Each error shows in the form's alert; a Data Center URL swaps the email field for "HTTP access token". | `qa/12`–`qa/16`, `qa/17-bitbucket-inbox.png` |
@@ -90,22 +90,68 @@ npx playwright test tests/browser/sidebar-b.spec.ts --project=chromium
    the table). They need a pass in the real app (`npx tauri dev`).
 9. **Pre-existing failures**: 163 vitest failures, the same set on the base commit.
 
-## Real-app pass: not done yet (blocked)
+## How the untested rows were covered
 
-The follow-up asks for every row to be checked in the running app (`npx tauri dev`), using
-throwaway git repos. That pass has **not** been done:
+The native window couldn't be driven (no computer-use tools in this session), so each row was
+covered twice:
 
-- Computer-use tools were not available in the session that did this QA, so nothing could
-  click inside the native Tauri window. Only the browser harness was driven.
-- The user's own `tauri dev` holds port 1420. A QA instance needs its own port, identifier
-  and `CARGO_TARGET_DIR`, so it can't touch that app's data or binary. For example:
-  `npx tauri dev --config '{"identifier":"com.monocode.qa","productName":"MonoCode QA","build":{"devUrl":"http://localhost:1421","beforeDevCommand":"npx vite --port 1421 --strictPort"}}'`.
-- `host/workspace-commands.ts` serves the real git commands (`git_history`, `git_commit`,
-  `git_push`, `git_worktrees`, …) to the same UI. Pointing the browser harness at it would let
-  Playwright check the git states (staged, renamed, binary, huge, detached HEAD, no commits)
-  against real repos without a native window.
+- **Real git through the backend:** three new Rust tests in `src-tauri/src/fs.rs`
+  (`sidebar_b_*`) build throwaway repos in a temp dir and call the same functions the UI's
+  commands call.
+- **The B container in the browser harness:** `?git=states|many|none|detached|empty` fixture
+  states in `tests/browser/workspace-performance.tsx`, driven by `tests/browser/sidebar-b.spec.ts`
+  (21 tests). They check for overflow and accessible names on every button and field in the
+  column, and save the screenshots above.
 
-Until then, rows marked "Not re-tested" or "Partial" above are **unverified**, not passes.
-Nothing can be tested against a real Bitbucket service without a real account or Data
-Center server. That covers live sign-in, API-token scopes, Cloud's `/diff` redirect, Data
-Center's `.diff` and activities endpoints, real rate limits, and posting comments.
+Runs: cargo 701 pass; tsc clean; vitest 163 failures, the same set as on `1b147c0f`. The
+browser spec passed 21/21 on two reruns. An earlier run failed one test with "element not
+found" and didn't repeat. Treat it as a possible flake.
+
+No new app bugs turned up. One fixture fix: `?git=none` no longer reports a remote or PRs,
+which a real non-repo folder can't have.
+
+## Needs a human in the real window
+
+Run a separate QA copy so the everyday dev app and its data are untouched:
+
+```bash
+CARGO_TARGET_DIR=/tmp/monocode-qa-target npx tauri dev --config '{"identifier":"com.monocode.qa","productName":"MonoCode QA","build":{"devUrl":"http://localhost:1421","beforeDevCommand":"npx vite --port 1421 --strictPort"}}'
+```
+
+Make a throwaway repo with a bare remote:
+
+```bash
+mkdir -p /tmp/qa && cd /tmp/qa && git init --bare -b main remote.git && git init -b main work && cd work && echo one > a.txt && git add . && git commit -m init && git remote add origin ../remote.git && git push -u origin main
+```
+
+1. **Open it.** In the sidebar, Projects **+** → Open folder… → `/tmp/qa/work`. "Add a
+   project" should show **Local only** selected; press Add project. The card should show the
+   project with no provider chip.
+2. **Commit and push.** Changes tab: edit `a.txt`, stage it, type a message and press ⌘↩. The
+   file leaves the list and the commit appears under Commits. Edit again, stage it, then
+   Commit ▾ → Commit & Push. `git -C /tmp/qa/remote.git log` should show the commit.
+3. **Generate.** With a staged change, press the wand. A message fills in (needs an agent on
+   PATH), and pressing it again cancels.
+4. **Create a PR.** On a new branch, Commit ▾ → Commit, Push & Create PR. It should fail
+   cleanly, saying there's no GitHub or Bitbucket remote. Nothing should hang.
+5. **Worktrees.** Start a session in the project. Click "Workspace" ↕ → type `qa-branch` →
+   create. The card switches to the new copy, and the running session keeps running in the
+   old one. Switch back, then press Escape on the popover.
+6. **Commit view.** Click a commit. The main view opens it; click again and the same tab is
+   reused. On the Code tab, pick a file and it scrolls there. Revert asks first, then adds a
+   revert commit.
+7. **PRs.** In a GitHub-backed project, click a PR under Changes. InboxDetail opens without
+   the list. Check that merge, Ask, the checks tab and CI repair work there and the unread dot
+   clears.
+8. **Persistence.** Collapse the card, then quit and relaunch. It stays collapsed. Drag the
+   sidebar edge to its min and max widths, then hide and show the sidebar with the toolbar's Toggle Sidebar
+   button.
+9. **Bitbucket** (needs a real account): Settings → Bitbucket → connect with email and API
+   token, or "Use my Jira account". Open a Bitbucket repo. Its PRs show under Changes and in
+   the Inbox; the detail opens, the Code tab diff loads (Cloud's `/diff` redirect), and posting
+   a comment works. For Data Center, repeat with the server URL and an HTTP access token.
+
+Until these are done, the steps above are the only rows without real-app evidence. Real
+Bitbucket Cloud and Data Center are still untested: live sign-in, token scopes, the `/diff`
+redirect, Data Center's `.diff` and activities endpoints, real rate limits and posting
+comments.

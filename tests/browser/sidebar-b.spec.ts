@@ -226,3 +226,102 @@ test("narrow window keeps the column readable", async ({ page }) => {
   await expectNoSidewaysOverflow(page);
   await shot(page, "18-narrow");
 });
+
+// Git states inside the B card (fixture `?git=`), the Working copies popover
+// and the commit box. The real-repo side is covered by the `sidebar_b_*`
+// Rust tests in src-tauri/src/fs.rs.
+async function changes(page: Page, query: string) {
+  await open(page, query);
+  await page.getByRole("tab", { name: "Changes" }).click();
+}
+
+/** Every button and text field in the column has an accessible name. */
+async function expectNamedControls(page: Page) {
+  const unnamed = await page.evaluate(() =>
+    [...document.querySelectorAll("aside button, aside textarea, aside input, nav button")]
+      .filter((el) => {
+        const label =
+          el.getAttribute("aria-label") ||
+          el.getAttribute("title") ||
+          el.getAttribute("placeholder") ||
+          el.textContent?.trim() ||
+          (el.id && document.querySelector(`label[for="${el.id}"]`));
+        return !label;
+      })
+      .map((el) => el.outerHTML.slice(0, 100)),
+  );
+  expect(unnamed).toEqual([]);
+}
+
+test("git states: staged, unstaged, untracked, deleted, renamed, binary, huge", async ({ page }) => {
+  await changes(page, "?git=states");
+  for (const name of ["staged.ts", "unstaged.ts", "new.txt", "gone.ts", "renamed.ts", "img.bin", "huge.log"])
+    await expect(page.locator("aside").getByText(name, { exact: true }).first()).toBeVisible();
+  await expectNoSidewaysOverflow(page);
+  await expectNamedControls(page);
+  await shot(page, "19-git-states");
+  await page.locator("aside").getByText("huge.log", { exact: true }).first().click();
+  await page.waitForTimeout(500);
+  await shot(page, "20-huge-diff");
+  await page.locator("aside").getByText("img.bin", { exact: true }).first().click();
+  await page.waitForTimeout(500);
+  await shot(page, "21-binary-diff");
+});
+
+test("git states: 60 changed files", async ({ page }) => {
+  await changes(page, "?git=many");
+  await expectNoSidewaysOverflow(page);
+  await shot(page, "22-sixty-files");
+});
+
+for (const [state, name] of [
+  ["none", "23-not-a-git-repo"],
+  ["detached", "24-detached-head"],
+  ["empty", "25-no-commits"],
+] as const) {
+  test(`git states: ${state}`, async ({ page }) => {
+    await changes(page, `?git=${state}`);
+    await expectNoSidewaysOverflow(page);
+    await expectNamedControls(page);
+    if (state === "detached")
+      await expect(page.locator("aside").getByText("4d6c00e").first()).toBeVisible();
+    if (state !== "detached") await expect(page.locator("[data-commit-sha]")).toHaveCount(0);
+    await shot(page, name);
+  });
+}
+
+test("working copies popover: open, arrow keys, Escape", async ({ page }) => {
+  await open(page);
+  const trigger = page.getByRole("button", { name: "Switch working copy" });
+  await trigger.click();
+  await expect(page.getByText(/feature\/rates/).first()).toBeVisible();
+  await expectNoSidewaysOverflow(page);
+  await shot(page, "26-working-copies");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(/feature\/rates/)).toHaveCount(0);
+  await expect(trigger).toBeVisible();
+});
+
+test("commit box: ⌘↩ commits, split menu lists push and PR", async ({ page }) => {
+  await changes(page, "?git=states");
+  const box = page.getByPlaceholder(/to commit\)/);
+  await box.fill("Fix rates");
+  await page.keyboard.press(`${await modifier(page)}+Enter`);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { workspaceCalls: [string, { message?: string }][] }).workspaceCalls
+          .filter(([command]) => command === "git_commit")
+          .map(([, args]) => args.message),
+      ),
+    )
+    .toContain("Fix rates");
+  await box.fill("Second");
+  await page.getByRole("button", { name: "Commit options" }).first().click();
+  for (const item of ["Commit & Push", "Commit, Push & Create PR", "Amend Last Commit"])
+    await expect(page.getByText(item, { exact: true })).toBeVisible();
+  await shot(page, "27-commit-menu");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Generate commit message" })).toBeVisible();
+});

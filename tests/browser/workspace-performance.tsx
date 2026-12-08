@@ -51,6 +51,52 @@ const filesFor = (cwd: string) => [
     unstaged: true,
   },
 ];
+// `?git=` picks the working-copy state the Changes tab renders.
+const gitState = params.get("git") ?? "";
+const change = (
+  cwd: string,
+  relative: string,
+  status: string,
+  staged: boolean,
+  additions = 3,
+  deletions = 1,
+) => ({
+  path: `${cwd}/${relative}`,
+  relative,
+  name: relative.split("/").pop(),
+  status,
+  additions,
+  deletions,
+  staged,
+  unstaged: !staged,
+});
+const changedFilesFor = (cwd: string) => {
+  if (gitState === "none") return [];
+  if (gitState === "empty") return [change(cwd, "first.txt", "untracked", false, 1, 0)];
+  if (gitState === "many")
+    return Array.from({ length: 60 }, (_, i) =>
+      change(cwd, `src/module-${i}/file-${i}.ts`, i % 7 ? "modified" : "untracked", i % 3 === 0, i, i % 4),
+    );
+  if (gitState === "states")
+    return [
+      change(cwd, "staged.ts", "modified", true),
+      change(cwd, "unstaged.ts", "modified", false),
+      change(cwd, "new.txt", "untracked", false, 4, 0),
+      change(cwd, "gone.ts", "deleted", false, 0, 9),
+      change(cwd, "old-name.ts", "deleted", true, 0, 5),
+      change(cwd, "renamed.ts", "added", true, 5, 0),
+      change(cwd, "img.bin", "modified", false, 0, 0),
+      change(cwd, "huge.log", "modified", false, 200_000, 150_000),
+      change(
+        cwd,
+        "packages/a-very-long-directory-name/with/many/levels/and-a-very-long-file-name-that-must-truncate.tsx",
+        "modified",
+        false,
+      ),
+    ];
+  return filesFor(cwd);
+};
+const calls: [string, Record<string, unknown>][] = [];
 window.addEventListener(
   "keydown",
   (event) => {
@@ -130,6 +176,7 @@ const fixtureInvoke = async (
   args: Record<string, unknown> = {},
 ) => {
   commands.add(command);
+  calls.push([command, args]);
   if (
     nativeInvoke &&
     (command.startsWith("plugin:event|") ||
@@ -177,9 +224,14 @@ const fixtureInvoke = async (
     return { files: 1, additions: 1, deletions: 1 };
   if (command === "git_diff_index" || command === "git_diff_files")
     return {
-      branch: `worktree-${cwd.split("/").pop()}`,
-      head: "fixture",
-      files: filesFor(cwd),
+      branch:
+        gitState === "none"
+          ? null
+          : gitState === "detached"
+            ? "4d6c00e"
+            : `worktree-${cwd.split("/").pop()}`,
+      head: gitState === "none" || gitState === "empty" ? null : "fixture",
+      files: changedFilesFor(cwd),
       additions: 1,
       deletions: 1,
       ahead: 0,
@@ -190,6 +242,14 @@ const fixtureInvoke = async (
       upstream: null,
       defaultBranch: "main",
     };
+  if (command === "git_file_diff" && /\.(bin|log)$/.test(String(args.relative)))
+    return {
+      ...changedFilesFor(cwd).find((file) => file.relative === args.relative),
+      original: "",
+      current: "",
+      binary: String(args.relative).endsWith(".bin"),
+      tooLarge: String(args.relative).endsWith(".log"),
+    };
   if (command === "git_file_diff")
     return {
       ...filesFor(cwd)[0],
@@ -199,6 +259,19 @@ const fixtureInvoke = async (
       tooLarge: false,
     };
   // Sidebar B: commits, their stats and the remote behind the project.
+  if (command === "git_history" && (gitState === "none" || gitState === "empty"))
+    return { head: null, commits: [] };
+  if (command === "git_worktrees")
+    return {
+      defaultRoot: "/fixture/worktrees",
+      worktrees: [
+        { path: cwd, branch: "main", head: "abc1234", isMain: true, locked: false, prunable: false, missing: false, dirty: true, unpushed: 0, sessionIds: [] },
+        { path: "/fixture/worktrees/feature-rates", branch: "feature/rates-with-a-long-branch-name-that-truncates", head: "def5678", isMain: false, locked: false, prunable: false, missing: false, dirty: false, unpushed: 2, sessionIds: [] },
+      ],
+    };
+  if (command === "git_branches")
+    return { current: "main", local: ["main", "feature/rates"], remote: ["origin/main"] };
+  if (command === "git_commit" || command === "git_push" || command === "git_stage_all") return;
   if (command === "git_history") {
     const sha = (n: number) => n.toString(16).padStart(40, "0");
     const day = 86_400;
@@ -226,7 +299,7 @@ const fixtureInvoke = async (
       deletions: index % 5 === 4 ? 0 : 3 + index,
     }));
   if (command === "git_remote_urls")
-    return params.get("remote") === "none"
+    return params.get("remote") === "none" || gitState === "none"
       ? []
       : [params.get("remote") ?? "git@bitbucket.org:team/project.git"];
   if (command === "git_commit_message")
@@ -313,7 +386,8 @@ const fixtureInvoke = async (
   if (command === "plugin:dialog|open") return ["/fixture/toll-platform"];
   if (/^(linear|gitlab|azure_devops)_status$/.test(command))
     return { connected: false };
-  if (command === "git_github_repositories") return ["team/project"];
+  if (command === "git_github_repositories")
+    return gitState === "none" ? [] : ["team/project"];
   if (command === "git_github_status")
     return { connected: true, installed: true, authenticated: true };
   if (command === "git_github_work_items")
@@ -356,6 +430,7 @@ const fixtureInvoke = async (
 Object.assign(window, {
   workspaceLayoutReads: layoutReads,
   workspaceCommands: commands,
+  workspaceCalls: calls,
   workspaceInvoke: fixtureInvoke,
 });
 // Tauri's native IPC properties are read-only. The benchmark build aliases

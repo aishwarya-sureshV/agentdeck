@@ -9874,4 +9874,130 @@ mod tests {
         );
         assert_eq!(git_head_branch(&repo.0).as_deref(), Some("feature"));
     }
+
+    // Sidebar B QA: the states the Changes tab renders, from a real repo.
+    #[test]
+    fn sidebar_b_changes_panel_states_from_a_real_repo() {
+        let dir = tmp("sidebar-b-states");
+        let r = &dir.0;
+        if !init_git_commit(
+            r,
+            &[
+                ("unstaged.txt", "a\n"),
+                ("staged.txt", "a\n"),
+                ("gone.txt", "a\n"),
+                ("old.txt", "keep\n"),
+                ("img.bin", "x"),
+            ],
+        ) {
+            return;
+        }
+        std::fs::write(r.join("unstaged.txt"), "a\nb\n").unwrap();
+        std::fs::write(r.join("staged.txt"), "b\n").unwrap();
+        assert!(git(r, &["add", "staged.txt"]));
+        std::fs::write(r.join("new.txt"), "fresh\n").unwrap();
+        std::fs::remove_file(r.join("gone.txt")).unwrap();
+        assert!(git(r, &["mv", "old.txt", "renamed.txt"]));
+        std::fs::write(r.join("img.bin"), [0u8, 159, 146, 150, 0, 1, 2]).unwrap();
+        std::fs::write(r.join("huge.txt"), "x".repeat(MAX_TEXT_FILE_BYTES as usize + 10)).unwrap();
+
+        let index = git_diff_index_for(r);
+        assert_eq!(index.branch.as_deref(), Some("main"));
+        let file = |name: &str| {
+            index
+                .files
+                .iter()
+                .find(|f| f.relative == name)
+                .unwrap_or_else(|| panic!("{name} missing from {:?}", index.files))
+                .clone()
+        };
+        let unstaged = file("unstaged.txt");
+        assert_eq!((unstaged.status.as_str(), unstaged.staged, unstaged.unstaged), ("modified", false, true));
+        assert_eq!((unstaged.additions, unstaged.deletions), (1, 0));
+        let staged = file("staged.txt");
+        assert_eq!((staged.status.as_str(), staged.staged, staged.unstaged), ("modified", true, false));
+        assert_eq!(file("new.txt").status, "untracked");
+        assert_eq!(file("gone.txt").status, "deleted");
+        // Renames show as a delete plus an add (`--no-renames`), both staged.
+        assert_eq!(file("old.txt").status, "deleted");
+        assert_eq!(file("renamed.txt").status, "added");
+        assert!(file("renamed.txt").staged);
+
+        assert!(git_file_diff_for(r, "img.bin", false).unwrap().binary);
+        let huge = git_file_diff_for(r, "huge.txt", false).unwrap();
+        assert!(huge.too_large && huge.current.is_empty());
+        let diff = git_file_diff_for(r, "staged.txt", true).unwrap();
+        assert_eq!((diff.original.as_str(), diff.current.as_str()), ("a\n", "b\n"));
+    }
+
+    #[test]
+    fn sidebar_b_commit_push_revert_against_a_bare_remote() {
+        let dir = tmp("sidebar-b-push");
+        let r = dir.0.join("work");
+        let bare = dir.0.join("remote.git");
+        std::fs::create_dir_all(&r).unwrap();
+        if !init_git_commit(&r, &[("a.txt", "one\n")]) {
+            return;
+        }
+        assert!(git(&dir.0, &["init", "--bare", "-b", "main", "remote.git"]));
+        assert!(git(&r, &["remote", "add", "origin", bare.to_str().unwrap()]));
+        assert!(git(&r, &["push", "-u", "origin", "main"]));
+
+        std::fs::write(r.join("a.txt"), "one\ntwo\n").unwrap();
+        assert!(git(&r, &["add", "."]));
+        assert!(git(&r, &["config", "user.name", "MonoCode"]));
+        assert!(git(&r, &["config", "user.email", "monocode@test"]));
+        git_commit_for(&r, "Add two\n\nBody line").unwrap();
+        assert!(git_diff_index_for(&r).files.is_empty());
+        assert_eq!(git_diff_index_for(&r).ahead, 1);
+        git_push_for(&r).unwrap();
+        let index = git_diff_index_for(&r);
+        assert_eq!((index.ahead, index.head_pushed), (0, true));
+
+        let history = git_history_for(&r, Some(5)).unwrap();
+        assert_eq!(history.commits[0].subject, "Add two");
+        let stats = git_commit_stats_for(&r, &[history.commits[0].sha.clone()]);
+        assert_eq!((stats[0].additions, stats[0].deletions), (1, 0));
+        assert_eq!(git_remote_urls_for(&r), vec![bare.to_str().unwrap().to_string()]);
+        let files = git_commit_files_for(&r, &history.commits[0].sha).unwrap();
+        assert_eq!(files.len(), 1);
+
+        // Revert, as the commit view's Revert does.
+        assert!(git(&r, &["revert", "--no-edit", &history.commits[0].sha]));
+        assert_eq!(std::fs::read_to_string(r.join("a.txt")).unwrap(), "one\n");
+        assert!(valid_commit_sha("--abort").is_err());
+    }
+
+    #[test]
+    fn sidebar_b_no_repo_detached_head_and_no_commits() {
+        let plain = tmp("sidebar-b-plain");
+        std::fs::write(plain.0.join("notes.txt"), "x").unwrap();
+        let index = git_diff_index_for(&plain.0);
+        assert!(index.files.is_empty() && index.branch.is_none());
+        assert!(git_history_for(&plain.0, Some(5)).map(|h| h.commits.is_empty()).unwrap_or(true));
+        assert!(git_remote_urls_for(&plain.0).is_empty());
+
+        let empty = tmp("sidebar-b-empty");
+        if !init_git(&empty.0, "main", None) {
+            return;
+        }
+        std::fs::write(empty.0.join("first.txt"), "x\n").unwrap();
+        let index = git_diff_index_for(&empty.0);
+        assert_eq!(index.files.len(), 1);
+        assert_eq!(index.files[0].status, "untracked");
+        assert!(git_history_for(&empty.0, Some(5)).map(|h| h.commits.is_empty()).unwrap_or(true));
+
+        let detached = tmp("sidebar-b-detached");
+        if !init_git_commit(&detached.0, &[("a.txt", "1\n")]) {
+            return;
+        }
+        std::fs::write(detached.0.join("a.txt"), "2\n").unwrap();
+        assert!(git(&detached.0, &["commit", "-am", "two"]));
+        assert!(git(&detached.0, &["checkout", "--detach", "HEAD~1"]));
+        let index = git_diff_index_for(&detached.0);
+        // Detached HEAD labels the working copy with its short sha.
+        let label = index.branch.clone().unwrap_or_default();
+        assert!(label.len() >= 7 && label.chars().all(|c| c.is_ascii_hexdigit()), "{label}");
+        assert!(!git_history_for(&detached.0, Some(5)).unwrap().commits.is_empty());
+    }
 }
