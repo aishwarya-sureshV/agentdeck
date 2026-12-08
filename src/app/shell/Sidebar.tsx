@@ -68,7 +68,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type UIEvent as ReactUIEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -229,6 +228,7 @@ import {
 import { SessionsEmpty } from "../../features/sessions/ui/SessionsEmpty";
 import { SidebarUpdateFooter } from "./SidebarUpdate";
 import { SourceControl } from "../../features/source-control/ui/SourceControl";
+import { useGitBranchStatus } from "../../features/source-control/ui/GitChangesPanel";
 import { GitHistoryGraph } from "../../features/source-control/ui/GitHistoryGraph";
 import { GithubStarPrompt } from "./GithubStarPrompt";
 import {
@@ -2229,8 +2229,14 @@ function SidebarComponent(props: Props) {
             if (sortable.consumeClick()) return;
             onTabPick(itemId);
           }}
-          className={`flex h-6 min-w-0 flex-1 items-center justify-center self-center rounded-md px-2 text-[12px] leading-none ${
-            active ? "bg-selection text-content" : "text-content/50"
+          className={`flex h-6 min-w-0 flex-1 items-center justify-center self-center px-2 text-[12px] leading-none ${
+            stacked ? "rounded-full" : "rounded-md"
+          } ${
+            active
+              ? stacked
+                ? "project-sheet-tab-active text-content"
+                : "bg-selection text-content"
+              : "text-content/50 hover:text-content/80"
           }`}
         >
           {isChangesTab && hasChangeStats && !stacked ? (
@@ -2246,6 +2252,7 @@ function SidebarComponent(props: Props) {
   });
 
   const projectLabel = useProjectLabel(cwd);
+  const branchStatus = useGitBranchStatus(stacked ? cwd : undefined);
   const [insetInboxMenu, setInsetInboxMenu] = useState<{
     x: number;
     y: number;
@@ -2575,6 +2582,18 @@ function SidebarComponent(props: Props) {
         <WorkspaceTitleActions onNew={onNew} />
         {collapseCardButton}
       </div>
+      {branchStatus?.branch ? (
+        <span className="mt-0.5 flex min-w-0 items-center gap-1 pl-[26px] text-[11px] leading-tight text-content/50">
+          <GitBranch className="size-3 shrink-0" strokeWidth={1.75} />
+          <span className="min-w-0 truncate">{branchStatus.branch}</span>
+          {branchStatus.ahead > 0 ? (
+            <span className="shrink-0 tabular-nums text-content/40">↑{branchStatus.ahead}</span>
+          ) : null}
+          {branchStatus.behind > 0 ? (
+            <span className="shrink-0 tabular-nums text-content/40">↓{branchStatus.behind}</span>
+          ) : null}
+        </span>
+      ) : null}
     </div>
   );
 
@@ -2804,7 +2823,7 @@ function SidebarComponent(props: Props) {
       <div
         className={
           stacked
-            ? `project-sheet flex min-h-0 flex-col overflow-hidden rounded-xl${
+            ? `project-sheet flex min-h-0 flex-col overflow-hidden rounded-[18px]${
                 cardCollapsed ? " shrink-0" : " flex-1"
               }`
             : "contents"
@@ -2821,9 +2840,11 @@ function SidebarComponent(props: Props) {
             <div
               role="tablist"
               aria-label="Workspace"
-              className={`flex h-9 shrink-0 items-center gap-px border-b border-stroke px-2${
-                stacked ? " border-t" : ""
-              }`}
+              className={
+                stacked
+                  ? "project-sheet-tabs mx-2.5 mb-2 flex h-8 shrink-0 items-center gap-0.5 rounded-full p-[3px]"
+                  : "flex h-9 shrink-0 items-center gap-px border-b border-stroke px-2"
+              }
             >
               {workspaceTabItems}
             </div>
@@ -3550,7 +3571,7 @@ function SidebarComponent(props: Props) {
   // Layout B: open projects are glass sheets in the order the user keeps
   // them (drag a header to move one); each other open project is its own
   // card-only Sidebar keyed by path, so it keeps its state as the current one
-  // moves. Folded projects stack above, in the rail.
+  // moves.
   const railProjectPaths = [...collectRailProjects(recents, cwd).keys()];
   const cardPaths =
     stacked && projectCards && !cardOnly
@@ -3584,23 +3605,6 @@ function SidebarComponent(props: Props) {
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   };
-  const cardIsOpen = (path: string) =>
-    !sameProjectPath(path, cwd) || !cardCollapsed;
-  // Scrolling the sheets up past most of the top open one folds it into the
-  // stack, so the next project rises to the top.
-  const onCardsScroll = (event: ReactUIEvent<HTMLDivElement>) => {
-    const list = event.currentTarget;
-    const open = cardPaths.filter(cardIsOpen);
-    const first = open[0];
-    const node = first ? cardNodes.current.get(first) : undefined;
-    if (!projectCards || open.length < 2 || !first || !node) return;
-    if (list.scrollTop < node.offsetTop + node.offsetHeight * 0.6) return;
-    projectCards.onToggle(first);
-    requestAnimationFrame(() => {
-      list.scrollTop = 0;
-    });
-  };
-
   // contain:inline-size: another project's card takes the column's width (set
   // by the current card's resize handle) and never widens it with its content.
   if (cardOnly) {
@@ -3745,7 +3749,6 @@ function SidebarComponent(props: Props) {
               ? "flex min-h-0 flex-1 flex-col overflow-y-auto pb-2"
               : "contents"
           }
-          onScroll={stacked ? onCardsScroll : undefined}
         >
           {cards}
         </div>

@@ -205,7 +205,8 @@ export function GitChangesPanel({
       className="flex h-full min-h-0 flex-1 flex-col overflow-hidden"
     >
       <PaneHeader compact={compactHeader} role="toolbar" aria-label="Changes">
-        <span className="shrink-0">Changes</span>
+        {/* Layout B shows the branch under the project title instead. */}
+        {historyLists ? null : <span className="shrink-0">Changes</span>}
         {status ? (
           <span
             role="status"
@@ -216,6 +217,7 @@ export function GitChangesPanel({
         ) : null}
         {index?.branch ? (
           <div className="relative ml-auto flex min-w-0 items-center gap-2">
+            {historyLists ? null : (
             <span className="flex min-w-0 items-center gap-1 text-[11px] text-content/50">
               <GitBranch className="size-3 shrink-0" strokeWidth={1.75} />
               <span className="min-w-0 truncate">{index.branch}</span>
@@ -230,6 +232,7 @@ export function GitChangesPanel({
                 </span>
               ) : null}
             </span>
+            )}
             <button
               ref={branchMenuRef}
               type="button"
@@ -1747,6 +1750,37 @@ function useDiffIndex(
   }, [cwd, enabled, nonce]);
 
   return { index, reload };
+}
+
+/** Branch and sync state for a header line; reads share the panel's in-flight
+ * Git reads and refresh on Git changes and window focus. */
+export function useGitBranchStatus(cwd: string | undefined): GitDiffIndex | null {
+  const [snapshot, setSnapshot] = useState(() => ({ cwd, index: cachedIndex(cwd) }));
+  useEffect(() => {
+    if (!cwd || cwd === "~") return;
+    let live = true;
+    const load = () => {
+      gitDiffIndex(cwd).then(
+        (next) => {
+          if (!live) return;
+          rememberIndex(cwd, next);
+          setSnapshot((prev) =>
+            prev.cwd === cwd && sameIndex(prev.index, next) ? prev : { cwd, index: next },
+          );
+        },
+        () => {},
+      );
+    };
+    load();
+    const unsub = subscribeGitChanged(load);
+    window.addEventListener("focus", load);
+    return () => {
+      live = false;
+      unsub();
+      window.removeEventListener("focus", load);
+    };
+  }, [cwd]);
+  return snapshot.cwd === cwd ? snapshot.index : cachedIndex(cwd);
 }
 
 /** The last Git status read for a checkout, shared so other views open on it. */
