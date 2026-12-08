@@ -1,3 +1,4 @@
+import { capMap } from "../../../shared/lib/capMap";
 import { useEffect, useMemo, useState } from "react";
 import {
   gitCommitStats,
@@ -124,6 +125,7 @@ function useCommitStats(cwd: string, shas: string[], enabled: boolean) {
     void gitCommitStats(cwd, missing)
       .then((stats) => {
         for (const stat of stats) statsBySha.set(`${cwd}\0${stat.sha}`, stat);
+        capMap(statsBySha, 4000);
         if (!cancelled) setTick((tick) => tick + 1);
       })
       .catch(() => {});

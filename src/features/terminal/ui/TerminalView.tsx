@@ -574,13 +574,15 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
         });
     };
     refresh();
-    const interval = setInterval(refresh, 1000);
+    // Each poll forks `ps`. Only the terminal in front polls every second; the
+    // rest (hidden tabs, other projects' docks) every 10s for their titles.
+    const interval = setInterval(refresh, active ? 1000 : 10_000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [id, cwd, wantsMeta]);
+  }, [id, cwd, wantsMeta, active]);
 
   useEffect(() => {
     if (!active) return;

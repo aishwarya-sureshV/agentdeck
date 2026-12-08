@@ -1,3 +1,4 @@
+import { capMap } from "../../../shared/lib/capMap";
 import {
   useCallback,
   useEffect,
@@ -461,7 +462,9 @@ export function useGitHistory(cwd: string, enabled: boolean) {
       const next = await gitHistory(cwd);
       if (id !== request.current) return;
       if (!sameHistory(commitsRef.current, next.commits)) {
+        historyByCwd.delete(cwd);
         historyByCwd.set(cwd, next.commits);
+        capMap(historyByCwd, 24);
         commitsRef.current = next.commits;
         setCommits(next.commits);
       }
@@ -493,7 +496,7 @@ export function useGitHistory(cwd: string, enabled: boolean) {
     };
     window.addEventListener("focus", onResume);
     document.addEventListener("visibilitychange", onResume);
-    const unsub = subscribeGitChanged(onGitChanged);
+    const unsub = subscribeGitChanged(onGitChanged, cwd);
     return () => {
       request.current++;
       window.removeEventListener("focus", onResume);

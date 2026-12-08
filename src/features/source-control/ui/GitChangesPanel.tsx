@@ -1,3 +1,4 @@
+import { capMap } from "../../../shared/lib/capMap";
 import { formatInteger } from "../../../shared/lib/numbers";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -1026,6 +1027,7 @@ export function usePrStatus(
         .then((next) => {
           if (cancelled) return;
           prByCwd.set(cwd, next);
+          capMap(prByCwd, 48);
           setPr(next);
         })
         .catch(() => {
@@ -1824,7 +1826,7 @@ function useDiffIndex(
           // index immediately after the one we just read.
           publishing = true;
           try {
-            notifyGitChanged({ invalidatePending: false });
+            notifyGitChanged({ invalidatePending: false, cwd });
           } finally {
             publishing = false;
           }
@@ -1848,7 +1850,7 @@ function useDiffIndex(
     const timer = window.setInterval(onResume, GIT_POLL_MS);
     window.addEventListener("focus", onResume);
     document.addEventListener("visibilitychange", onResume);
-    const unsubGit = subscribeGitChanged(onResume);
+    const unsubGit = subscribeGitChanged(onResume, cwd);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
@@ -1952,7 +1954,7 @@ export function useGitBranchStatus(cwd: string | undefined): GitDiffIndex | null
       );
     };
     load();
-    const unsub = subscribeGitChanged(load);
+    const unsub = subscribeGitChanged(load, cwd);
     window.addEventListener("focus", load);
     return () => {
       live = false;

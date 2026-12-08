@@ -35,6 +35,15 @@ function entryFor(sessionId: string, cwd: string): Entry {
       listeners: new Set(),
     };
     entries.set(key, entry);
+    // One entry per (session, checkout) ever reviewed would grow for the whole
+    // run and make every Git event walk them all: keep the newest 64, never
+    // dropping one a view is watching or loading.
+    for (const [oldKey, old] of entries) {
+      if (entries.size <= 64) break;
+      if (old === entry || old.listeners.size || old.inFlight) continue;
+      cancelTimer(old);
+      entries.delete(oldKey);
+    }
   }
   return entry;
 }

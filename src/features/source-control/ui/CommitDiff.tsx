@@ -1,3 +1,4 @@
+import { capMap } from "../../../shared/lib/capMap";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -78,9 +79,10 @@ type LoadedDiff = {
 
 const DIFF_LOAD_CONCURRENCY = 4;
 
-// ponytail: image URLs live for the app session; commits are immutable, so a
-// reopened commit reuses them. Revoke per view if memory ever matters.
+// Commits are immutable, so a reopened commit reuses its image URLs. The
+// newest 60 stay; older ones are revoked so their bytes are freed.
 const imageUrls = new Map<string, string | undefined>();
+const IMAGE_URL_CAP = 60;
 
 async function imageUrl(
   cwd: string,
@@ -99,6 +101,9 @@ async function imageUrl(
     ? URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }))
     : undefined;
   imageUrls.set(key, url);
+  capMap(imageUrls, IMAGE_URL_CAP, (old) => {
+    if (old) URL.revokeObjectURL(old);
+  });
   return url;
 }
 

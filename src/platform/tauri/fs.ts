@@ -212,16 +212,19 @@ const pendingGitReads = new Map<string, Promise<unknown>>();
 let gitReadEpoch = 0;
 
 /** Share concurrent reads, and never resolve with a pre-mutation snapshot. */
-function readGit<T>(command: string, cwd: string): Promise<T> {
+function readGit<T>(command: string, cwd: string, retried = false): Promise<T> {
   const key = `${command}\0${cwd}`;
   const pending = pendingGitReads.get(key);
   if (pending) return pending as Promise<T>;
   const epoch = gitReadEpoch;
+  // One re-read after a mutation landed mid-read. Retrying until the epoch
+  // holds still could spin forever on a big repo while agents keep running.
   const request = invoke<T>(command, { cwd })
     .then(
-      (result) => (epoch === gitReadEpoch ? result : readGit<T>(command, cwd)),
+      (result) =>
+        epoch === gitReadEpoch || retried ? result : readGit<T>(command, cwd, true),
       (error) => {
-        if (epoch !== gitReadEpoch) return readGit<T>(command, cwd);
+        if (epoch !== gitReadEpoch && !retried) return readGit<T>(command, cwd, true);
         throw error;
       },
     )
@@ -510,20 +513,41 @@ export function isCheckoutBlockedByChanges(message: string): boolean {
 
 const GIT_CHANGED = "agentdeck-git-changed";
 
-/** Tell git UIs (diff pane, branch picker) to reload after a local git mutation. */
-export function notifyGitChanged({ invalidatePending = true } = {}) {
+/** Tell git UIs (diff pane, branch picker) to reload after a local git
+ * mutation. With `cwd`, only views of that checkout (or one inside or around
+ * it) reload; without, every view does. */
+export function notifyGitChanged({
+  invalidatePending = true,
+  cwd,
+}: { invalidatePending?: boolean; cwd?: string } = {}) {
   // Publishing an already-read index is not a mutation. All actual mutations
   // invalidate both new readers and original callers still awaiting old data.
   if (invalidatePending) {
     gitReadEpoch++;
     pendingGitReads.clear();
   }
-  window.dispatchEvent(new Event(GIT_CHANGED));
+  window.dispatchEvent(new CustomEvent(GIT_CHANGED, { detail: cwd }));
 }
 
-export function subscribeGitChanged(listener: () => void): () => void {
-  window.addEventListener(GIT_CHANGED, listener);
-  return () => window.removeEventListener(GIT_CHANGED, listener);
+function relatedPaths(a: string, b: string): boolean {
+  const x = a.replace(/\/+$/, "");
+  const y = b.replace(/\/+$/, "");
+  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
+}
+
+/** With `cwd`, events scoped to other checkouts are skipped, so a busy agent
+ * in one project does not make every other project's views re-read Git. */
+export function subscribeGitChanged(
+  listener: () => void,
+  cwd?: string,
+): () => void {
+  const handler = (event: Event) => {
+    const scope = (event as CustomEvent<string | undefined>).detail;
+    if (cwd && scope && !relatedPaths(scope, cwd)) return;
+    listener();
+  };
+  window.addEventListener(GIT_CHANGED, handler);
+  return () => window.removeEventListener(GIT_CHANGED, handler);
 }
 
 export function createPath(

@@ -3,6 +3,7 @@ import {
   loadTabGroupColors,
   loadTabGroupCustomColors,
   loadTabGroupLabels,
+  subscribeTabGroupLabels,
   loadTabGroupMascots,
   resolveTabGroupColor,
   resolveTabGroupLabel,
@@ -349,15 +350,32 @@ export function subscribeMonos(onChange: () => void): () => void {
  * Project labels are part of it, since a Mono's look names its projects.
  */
 export function monosSnapshot(): string {
+  // React calls this on every render of every subscriber; reading storage and
+  // stringifying labels each time showed up with many busy sessions. Cache it
+  // until the roster, the labels or another window's storage changes.
+  if (cachedSnapshot !== null) return cachedSnapshot;
+  if (!snapshotWatched && typeof window !== "undefined") {
+    snapshotWatched = true;
+    const drop = () => {
+      cachedSnapshot = null;
+    };
+    // Registered before any subscriber, so it runs before they re-read.
+    window.addEventListener(MONOS_CHANGED, drop);
+    window.addEventListener("storage", drop);
+    subscribeTabGroupLabels(drop);
+  }
   migrateLegacyMonoStorage();
   try {
-    return `${localStorage.getItem(ROSTER_KEY) ?? ""}|${JSON.stringify(
+    cachedSnapshot = `${localStorage.getItem(ROSTER_KEY) ?? ""}|${JSON.stringify(
       loadTabGroupLabels(),
     )}`;
   } catch {
     return "";
   }
+  return cachedSnapshot;
 }
+let cachedSnapshot: string | null = null;
+let snapshotWatched = false;
 
 /** Mascots whose Mono name is shorter than the mascot's. */
 const MONO_NAME: Record<string, string> = { mushroom: "Shroom" };
