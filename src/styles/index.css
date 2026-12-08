@@ -555,6 +555,49 @@ html.theme-light .project-sheet::before,
 html.theme-light .project-sheet::after {
   display: none;
 }
+/* Layout B: the column itself carries the sheets' sheen in scattered
+   patches (about 70% of it), so the glass reads across the whole panel and
+   not only inside the cards. Painted under the content, over the tint. */
+.sidebar-sheen {
+  position: relative;
+  isolation: isolate;
+}
+.sidebar-sheen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 18% at 18% 6%, rgb(255 255 255 / 0.035), transparent 70%),
+    radial-gradient(55% 22% at 88% 28%, rgb(255 255 255 / 0.03), transparent 70%),
+    linear-gradient(
+      118deg,
+      transparent 30%,
+      rgb(255 255 255 / 0.018) 38%,
+      transparent 46%,
+      transparent 62%,
+      rgb(255 255 255 / 0.014) 70%,
+      transparent 78%
+    ),
+    radial-gradient(70% 20% at 25% 52%, rgb(255 255 255 / 0.028), transparent 70%),
+    radial-gradient(60% 18% at 80% 74%, rgb(255 255 255 / 0.03), transparent 70%),
+    radial-gradient(65% 16% at 20% 94%, rgb(255 255 255 / 0.025), transparent 70%);
+}
+.sidebar-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+  opacity: 0.025;
+}
+html.theme-light .sidebar-sheen::before,
+html.theme-light .sidebar-sheen::after {
+  display: none;
+}
 /* Inside the cards column a card's list hands the wheel on at its ends, or
    the column could only scroll from a card's header. */
 .project-cards .overscroll-none {

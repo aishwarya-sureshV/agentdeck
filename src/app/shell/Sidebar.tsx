@@ -3749,7 +3749,7 @@ function SidebarComponent(props: Props) {
       <div
         className={
           stacked
-            ? "sidebar-glass flex h-full min-h-0 flex-col border-r border-stroke"
+            ? "sidebar-glass sidebar-sheen flex h-full min-h-0 flex-col border-r border-stroke"
             : "contents"
         }
       >
