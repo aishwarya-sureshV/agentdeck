@@ -487,12 +487,15 @@ describe("worktree explorer visibility", () => {
 });
 
 describe.each([false, true])("Mono rail selection (compact: %s)", (compact) => {
-  it.each([
+  it.each(([
     ["Inbox", "inboxActive", "onOpenInbox"],
     ["Notes", "notesActive", "onOpenNotes"],
     ["Automations", "automationsActive", "onOpenAutomations"],
     ["Search", "searchActive", "onSearch"],
-  ] as const)("selects only %s while it covers a Mono", async (label, active, open) => {
+  ] as const).filter(
+    // Layout B's column has no search row; ⌘K opens search there.
+    ([label]) => compact || label !== "Search",
+  ))("selects only %s while it covers a Mono", async (label, active, open) => {
     const mono = createMono();
     props = {
       ...props,
