@@ -23,6 +23,9 @@ pub struct AgentSession {
     updated_at: u64,
 }
 
+/// The `clientInfo.name` pi's Codex harness gives `codex app-server`.
+const PI_CODEX_BRIDGE: &str = "pi-codex-bridge";
+
 /// What one transcript says about itself; `None` = not a session for us.
 #[derive(Clone)]
 struct Parsed {
@@ -93,6 +96,11 @@ fn parse(harness: &str, path: &Path) -> Option<Parsed> {
         "codex" => {
             let head = lines.next()?;
             let meta = head.get("payload")?;
+            // pi's Codex harness (extras/pi-codex-bridge) runs its turns as Codex
+            // threads; they are pi sessions already, so they are not listed twice.
+            if meta.get("originator").and_then(Value::as_str) == Some(PI_CODEX_BRIDGE) {
+                return None;
+            }
             (meta.get("id")?.as_str()?.to_string(), meta.get("cwd")?.as_str().map(str::to_string))
         }
         _ => {
@@ -208,6 +216,14 @@ mod tests {
                 r#"{"type":"session_meta","payload":{"id":"x1","cwd":"/w/my.app"}}"#,
                 r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>"}]}}"#,
                 r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"fix codex"}]}}"#,
+            ],
+        );
+        // pi's Codex harness: a pi session already, so not listed as codex.
+        write(
+            home.join(".codex/sessions/2026/12/04/rollout-pi.jsonl"),
+            &[
+                r#"{"type":"session_meta","payload":{"id":"bridge","cwd":"/w/my.app","originator":"pi-codex-bridge"}}"#,
+                r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"via pi"}]}}"#,
             ],
         );
         write(
