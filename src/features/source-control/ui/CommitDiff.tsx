@@ -507,7 +507,13 @@ function CommitHeader({
   };
   return (
     <div data-commit-detail-header className="relative shrink-0 border-b border-stroke">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-2.5 px-8 pt-5">
+      {/* Summary is a centred page; Code spans the window, so the header
+          lines up with the file list and diff below it. */}
+      <div
+        className={`flex w-full flex-col gap-2.5 pt-5 ${
+          tab === "code" ? "px-4" : "mx-auto max-w-5xl px-8"
+        }`}
+      >
         <header className="flex flex-col gap-2.5">
           <div className="flex min-w-0 items-center gap-2 text-[12px] text-content/50">
             <GitBranch className="size-3.5 shrink-0" strokeWidth={1.75} />
