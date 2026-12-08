@@ -59,3 +59,49 @@ export function projectCardPaths(
     ? cards
     : [...cards, current];
 }
+
+/** The open cards in a new order; projects not shown keep their place after. */
+export function reorderedProjectPaths(
+  expanded: readonly string[],
+  shown: readonly string[],
+): string[] {
+  return [
+    ...shown,
+    ...expanded.filter((p) => !shown.some((s) => sameProjectPath(s, p))),
+  ];
+}
+
+// Heights the user dragged each open card to, by project path.
+const CARD_HEIGHTS_KEY = "agentdeck.projectCardHeights";
+export const MIN_CARD_HEIGHT = 120;
+export const MAX_CARD_HEIGHT = 1200;
+
+export function clampCardHeight(height: number): number {
+  return Math.round(
+    Math.min(MAX_CARD_HEIGHT, Math.max(MIN_CARD_HEIGHT, height)),
+  );
+}
+
+export function loadCardHeights(): Record<string, number> {
+  try {
+    const saved: unknown = JSON.parse(
+      localStorage.getItem(CARD_HEIGHTS_KEY) ?? "{}",
+    );
+    if (!saved || typeof saved !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(saved).filter(
+        (entry): entry is [string, number] => typeof entry[1] === "number",
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+export function saveCardHeights(heights: Record<string, number>): void {
+  try {
+    localStorage.setItem(CARD_HEIGHTS_KEY, JSON.stringify(heights));
+  } catch {
+    // Not saved: the heights still hold for this window.
+  }
+}

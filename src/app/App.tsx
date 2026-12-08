@@ -205,6 +205,7 @@ import {
 import {
   loadExpandedProjects,
   saveExpandedProjects,
+  reorderedProjectPaths,
   toggleProjectPath,
   withProjectPath,
 } from "./shell/projectCards";
@@ -2176,6 +2177,13 @@ function Workspace({
   const onToggleProjectCard = useCallback((path: string) => {
     setExpandedProjects((current) => {
       const next = toggleProjectPath(current, path);
+      saveExpandedProjects(next);
+      return next;
+    });
+  }, []);
+  const onReorderProjectCards = useCallback((shown: readonly string[]) => {
+    setExpandedProjects((current) => {
+      const next = reorderedProjectPaths(current, shown);
       saveExpandedProjects(next);
       return next;
     });
@@ -12231,6 +12239,7 @@ function Workspace({
         ? {
             expanded: expandedProjects,
             onToggle: onToggleProjectCard,
+            onReorder: onReorderProjectCards,
             history: projectCardHistory,
             onOpenDiff: onOpenProjectDiff,
           }
@@ -12239,6 +12248,7 @@ function Workspace({
       projectCardsShown,
       expandedProjects,
       onToggleProjectCard,
+      onReorderProjectCards,
       projectCardHistory,
       onOpenProjectDiff,
     ],

@@ -1,5 +1,10 @@
 import { NO_BRANCH_LABEL } from "../../features/source-control/model/worktrees";
-import { projectCardPaths } from "./projectCards";
+import {
+  clampCardHeight,
+  loadCardHeights,
+  projectCardPaths,
+  saveCardHeights,
+} from "./projectCards";
 import {
   loadProjectSidebarTab,
   saveProjectSidebarTab,
@@ -63,6 +68,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type UIEvent as ReactUIEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -76,6 +82,7 @@ import {
 } from "../../features/settings/model/appearance";
 import { formatInteger } from "../../shared/lib/numbers";
 import {
+  basename,
   type GitFileDiffKind,
   type GitHistoryCommit,
 } from "../../platform/tauri/fs";
@@ -443,6 +450,8 @@ export type ProjectCardsProps = {
   /** Projects whose card is open, in the order they were opened. */
   expanded: readonly string[];
   onToggle: (path: string) => void;
+  /** The open cards dragged into a new order. */
+  onReorder: (shown: readonly string[]) => void;
   /** Session rows for each open project other than the current one. */
   history: ReadonlyMap<string, { sessions: SessionSummary[]; pending: boolean }>;
   /** Opens a working-tree diff from another project's Changes tab. */
@@ -2522,8 +2531,9 @@ function SidebarComponent(props: Props) {
       ref={(el) => {
         slideRefs.current[0] = el;
       }}
-      className="flex shrink-0 select-none flex-col px-2.5 py-2.5"
-      data-tauri-drag-region="deep"
+      className="flex shrink-0 cursor-grab select-none flex-col px-2.5 py-2.5 active:cursor-grabbing"
+      // Dragging a card's header moves the card among the open ones.
+      data-card-drag
       // A folded card opens from anywhere on its header but its buttons.
       onClick={
         cardCollapsed
@@ -2794,7 +2804,7 @@ function SidebarComponent(props: Props) {
       <div
         className={
           stacked
-            ? `body-glass flex min-h-0 flex-col overflow-hidden rounded-md border border-stroke${
+            ? `project-sheet flex min-h-0 flex-col overflow-hidden rounded-xl${
                 cardCollapsed ? " shrink-0" : " flex-1"
               }`
             : "contents"
@@ -3537,44 +3547,90 @@ function SidebarComponent(props: Props) {
     </>
   );
 
-  // Layout B: the cards stack in the order they were opened, the current
-  // project's among them; each other open project is its own card-only
-  // Sidebar keyed by path, so it keeps its state as the current one moves.
-  const cardClass = (collapsed: boolean) =>
-    collapsed ? "flex shrink-0" : "flex min-h-48 flex-1";
+  // Layout B: open projects are glass sheets in the order the user keeps
+  // them (drag a header to move one); each other open project is its own
+  // card-only Sidebar keyed by path, so it keeps its state as the current one
+  // moves. Folded projects stack above, in the rail.
+  const railProjectPaths = [...collectRailProjects(recents, cwd).keys()];
+  const cardPaths =
+    stacked && projectCards && !cardOnly
+      ? projectCardPaths(projectCards.expanded, cwd, railProjectPaths)
+      : [cwd];
+  const [cardHeights, setCardHeights] = useState(loadCardHeights);
+  const cardNodes = useRef(new Map<string, HTMLElement>());
+  const onReorderCards = useCallback(
+    (ids: string[]) => projectCards?.onReorder(ids),
+    [projectCards],
+  );
+  const cardSortable = useAnimatedReorder(cardPaths, onReorderCards, "y");
+  const setCardHeight = (path: string, height: number) =>
+    setCardHeights((current) => {
+      const next = { ...current, [path]: clampCardHeight(height) };
+      saveCardHeights(next);
+      return next;
+    });
+  const startCardResize = (path: string, event: ReactPointerEvent) => {
+    const node = cardNodes.current.get(path);
+    if (event.button !== 0 || !node) return;
+    event.preventDefault();
+    const startY = event.clientY;
+    const startHeight = node.getBoundingClientRect().height;
+    const onMove = (move: PointerEvent) =>
+      setCardHeight(path, startHeight + move.clientY - startY);
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+  const cardIsOpen = (path: string) =>
+    !sameProjectPath(path, cwd) || !cardCollapsed;
+  // Scrolling the sheets up past most of the top open one folds it into the
+  // stack, so the next project rises to the top.
+  const onCardsScroll = (event: ReactUIEvent<HTMLDivElement>) => {
+    const list = event.currentTarget;
+    const open = cardPaths.filter(cardIsOpen);
+    const first = open[0];
+    const node = first ? cardNodes.current.get(first) : undefined;
+    if (!projectCards || open.length < 2 || !first || !node) return;
+    if (list.scrollTop < node.offsetTop + node.offsetHeight * 0.6) return;
+    projectCards.onToggle(first);
+    requestAnimationFrame(() => {
+      list.scrollTop = 0;
+    });
+  };
+
   // contain:inline-size: another project's card takes the column's width (set
   // by the current card's resize handle) and never widens it with its content.
   if (cardOnly) {
     return (
-      <div className={`${cardClass(false)} [contain:inline-size]`}>
+      <div className="flex min-h-0 flex-1 [contain:inline-size]">
         {sidebarContent}
       </div>
     );
   }
-  const railProjectPaths = [...collectRailProjects(recents, cwd).keys()];
-  const cardPaths =
-    stacked && projectCards
-      ? projectCardPaths(projectCards.expanded, cwd, railProjectPaths)
-      : [cwd];
   const cards = cardPaths.flatMap((path) => {
-    if (sameProjectPath(path, cwd)) {
-      return sidebarVisible
-        ? [
-            <div
-              key="current"
-              className={stacked ? cardClass(cardCollapsed) : "contents"}
-            >
-              {sidebarContent}
-            </div>,
-          ]
-        : [];
+    const current = sameProjectPath(path, cwd);
+    if (current && !sidebarVisible) return [];
+    if (
+      !current &&
+      (monoViewActive || !projectCards || !looksLikeProject(path))
+    ) {
+      return [];
     }
-    if (monoViewActive || !projectCards || !looksLikeProject(path)) return [];
-    const card = projectCards.history.get(path);
-    return [
+    if (!stacked) {
+      return [<div key="current" className="contents">{sidebarContent}</div>];
+    }
+    const collapsed = current && cardCollapsed;
+    const height = collapsed ? undefined : cardHeights[path];
+    const name = basename(path) || path;
+    const card = current ? undefined : projectCards?.history.get(path);
+    const content = current ? (
+      sidebarContent
+    ) : (
       <SidebarComponent
         {...props}
-        key={path}
         cardOnly
         cwd={path}
         gitCwd={undefined}
@@ -3593,7 +3649,7 @@ function SidebarComponent(props: Props) {
         onSessionNavigationOrder={undefined}
         onNew={() => onNewInProject?.(path)}
         onOpenDiff={(file, kind, pin) =>
-          projectCards.onOpenDiff(path, file, kind, pin)
+          projectCards?.onOpenDiff(path, file, kind, pin)
         }
         // ponytail: commits and "all changes" open for the current project
         // only; open a session in this project first.
@@ -3602,7 +3658,55 @@ function SidebarComponent(props: Props) {
         selectedDiffPath={undefined}
         selectedDiffKind={undefined}
         selectedCommitSha={undefined}
-      />,
+      />
+    );
+    return [
+      <div
+        key={current ? "current" : path}
+        ref={(node) => {
+          cardSortable.setItemRef(path, node);
+          if (node) cardNodes.current.set(path, node);
+          else cardNodes.current.delete(path);
+        }}
+        className={`reorder-item flex min-h-0 flex-col ${
+          collapsed || height ? "shrink-0" : "min-h-48 flex-1"
+        }`}
+        style={height ? { height } : undefined}
+        onPointerDown={(event) => {
+          const target = event.target as Element;
+          if (!target.closest("[data-card-drag]")) return;
+          if (target.closest("button, a, input, [role='menu']")) return;
+          cardSortable.onItemPointerDown(path, event);
+        }}
+        onClickCapture={(event) => {
+          if (!cardSortable.consumeClick()) return;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+      >
+        {content}
+      </div>,
+      collapsed ? null : (
+        <div
+          key={`${path}:resize`}
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={`Resize ${name}`}
+          tabIndex={0}
+          className="group flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center"
+          onPointerDown={(event) => startCardResize(path, event)}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+            event.preventDefault();
+            const node = cardNodes.current.get(path);
+            if (!node) return;
+            const step = event.key === "ArrowUp" ? -24 : 24;
+            setCardHeight(path, node.getBoundingClientRect().height + step);
+          }}
+        >
+          <span className="h-1 w-9 rounded-full bg-content/15 transition-colors group-hover:bg-content/35 group-focus-visible:bg-content/45" />
+        </div>
+      ),
     ];
   });
 
@@ -3638,9 +3742,10 @@ function SidebarComponent(props: Props) {
         <div
           className={
             stacked
-              ? "flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto"
+              ? "flex min-h-0 flex-1 flex-col overflow-y-auto pb-2"
               : "contents"
           }
+          onScroll={stacked ? onCardsScroll : undefined}
         >
           {cards}
         </div>

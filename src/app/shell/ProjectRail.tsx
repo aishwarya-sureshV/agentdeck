@@ -1051,9 +1051,13 @@ function ProjectCard({
       ref={(el) => sortable.setItemRef(item.path, el)}
       data-selected={selected || undefined}
       className={`reorder-item project-reorder-item group relative flex touch-none items-stretch rounded-md px-2 ${
-        folded ? "h-9 border border-stroke" : "h-8"
+        folded ? "project-peek min-h-12 pb-3 pt-1.5" : "h-8"
       } ${
-        selected ? "bg-selection-strong text-content" : "opacity-65"
+        selected
+          ? "bg-selection-strong text-content"
+          : folded
+            ? "text-content"
+            : "opacity-65"
       } cursor-default`}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
@@ -1110,19 +1114,31 @@ function ProjectCard({
             />
           )}
         </div>
-        {busy ? (
-          <Shimmer as="span" duration={1.4} className={labelClassName}>
-            {name}
-          </Shimmer>
-        ) : (
-          <span className={labelClassName}>{name}</span>
-        )}
+        <span className={folded ? "flex min-w-0 flex-1 flex-col" : "contents"}>
+          {busy ? (
+            <Shimmer as="span" duration={1.4} className={labelClassName}>
+              {name}
+            </Shimmer>
+          ) : (
+            <span className={labelClassName}>{name}</span>
+          )}
+          {folded ? (
+            // A folded project's one-line status, under its name.
+            <span className="truncate text-[11px] leading-tight text-content/45">
+              {busy
+                ? "Running"
+                : hasChanges
+                  ? `${files} ${files === 1 ? "file" : "files"} changed`
+                  : "No changes"}
+            </span>
+          ) : null}
+        </span>
         {machine ? (
           <span className="min-w-0 flex-1 truncate text-[11px] leading-tight text-content/45">
             {machine.name}
           </span>
         ) : null}
-        {hasChanges ? (
+        {hasChanges && !folded ? (
           <span className="project-card-stats shrink-0 group-hover:hidden group-has-[button:focus-visible]:hidden">
             <ProjectDiffStat additions={additions} deletions={deletions} />
           </span>

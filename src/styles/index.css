@@ -478,6 +478,30 @@ html.is-mac.has-native-glass.has-native-glass-tint:not(.theme-light)
   mask-image: radial-gradient(circle at 13px 1px, transparent 4.5px, black 5px);
 }
 
+/* Layout B: an open project is a frosted sheet; folded ones are peek cards
+   stacked above it, each tucked under the next. */
+.project-sheet {
+  background: color-mix(in srgb, var(--color-content) 5%, var(--color-background-base) 70%);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid color-mix(in srgb, var(--color-content) 9%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 6%, transparent),
+    0 10px 28px rgb(0 0 0 / 0.28);
+}
+
+.project-peek {
+  background: color-mix(in srgb, var(--color-content) 6%, var(--color-background-base));
+  border: 1px solid color-mix(in srgb, var(--color-content) 9%, transparent);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -6px 16px rgb(0 0 0 / 0.22);
+}
+
+.project-peek + .project-peek {
+  margin-top: -10px;
+}
+
 .body-glass {
   background: var(--color-background-base);
   transition: background-color var(--motion-feedback-duration)
