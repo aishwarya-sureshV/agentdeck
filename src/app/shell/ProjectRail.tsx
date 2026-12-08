@@ -453,18 +453,8 @@ export function ProjectRail({
         />
       ) : (
         <>
-          {column ? (
-            <div className="flex shrink-0 flex-col gap-px px-2 pb-2 pt-0.5">
-              <RailAction
-                label="Search"
-                icon={Search}
-                onClick={onSearch}
-                active={searchActive}
-                shortcut={`${MOD}K`}
-                ariaLabel={`Search (${MOD}K)`}
-              />
-            </div>
-          ) : (
+          {/* Layout B: no search row; ⌘K still opens search. */}
+          {column ? null : (
           <div className="flex shrink-0 flex-col gap-px px-2 pb-2 pt-0.5">
             <RailSearch
               label="Search"
@@ -727,7 +717,7 @@ function ProjectSection({
 }) {
   return (
     <div className="shrink-0 mb-2">
-      <ProjectSectionHeader label={label} onAdd={onAdd} />
+      <ProjectSectionHeader label={label} onAdd={onAdd} large={folded} />
       {items.length === 0 && emptyLabel ? (
         <p className="px-4 pb-1 text-[11px] leading-tight text-content/40">
           {emptyLabel}
@@ -765,15 +755,24 @@ function ProjectSectionHeader({
   label,
   onAdd,
   onAddGroup,
+  large = false,
 }: {
   label: string;
   onAdd?: () => void;
   onAddGroup?: (x: number, y: number) => void;
+  /** Layout B's column title. */
+  large?: boolean;
 }) {
   return (
-    <div className="flex items-center gap-1 px-3 pb-1.5 pt-1">
+    <div className={`flex items-center gap-1 px-3 ${large ? "pb-2.5 pt-2" : "pb-1.5 pt-1"}`}>
       {/* As tall as the header buttons, so every section header matches. */}
-      <span className="min-w-0 flex-1 truncate px-1 text-xs leading-5 text-content/50">
+      <span
+        className={`min-w-0 flex-1 truncate px-1 ${
+          large
+            ? "text-[17px] font-semibold leading-6 tracking-tight text-content/90"
+            : "text-xs leading-5 text-content/50"
+        }`}
+      >
         {label}
       </span>
       {onAddGroup ? (
