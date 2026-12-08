@@ -60,9 +60,9 @@ The Windows build emits an NSIS installer under `target/release/bundle/nsis/`.
 
 ## Tauri configuration
 
-- [src-tauri/tauri.conf.json](../src-tauri/tauri.conf.json) contains the shared application and bundle configuration.
-- [src-tauri/tauri.linux.conf.json](../src-tauri/tauri.linux.conf.json) loads automatically for Linux development and builds.
-- [src-tauri/tauri.windows.conf.json](../src-tauri/tauri.windows.conf.json) loads automatically for Windows development and builds.
+- [src/tauri/tauri.conf.json](../src/tauri/tauri.conf.json) contains the shared application and bundle configuration.
+- [src/tauri/tauri.linux.conf.json](../src/tauri/tauri.linux.conf.json) loads automatically for Linux development and builds.
+- [src/tauri/tauri.windows.conf.json](../src/tauri/tauri.windows.conf.json) loads automatically for Windows development and builds.
 
 ## Beta releases and updates
 

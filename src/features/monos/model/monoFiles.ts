@@ -10,7 +10,7 @@ import {
 
 /**
  * The Mono's SOUL.md and MEMORY.md, kept in the app's data folder
- * rather than the repo (see `src-tauri/src/mono.rs`).
+ * rather than the repo (see `src/tauri/src/mono.rs`).
  */
 export type MonoFiles = {
   id: string;

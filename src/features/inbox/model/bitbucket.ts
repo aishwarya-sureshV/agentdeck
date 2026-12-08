@@ -9,7 +9,7 @@ import type {
   GitlabWorkItemThread,
 } from "./gitlab";
 
-// Bitbucket answers in the GitLab shapes (see src-tauri/src/bitbucket.rs), so
+// Bitbucket answers in the GitLab shapes (see src/tauri/src/bitbucket.rs), so
 // the Inbox renders both through the same components. Pull requests only.
 
 export type BitbucketStatus = {

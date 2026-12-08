@@ -46,10 +46,10 @@ This repo is a fork: `origin` = the owner's repo, `upstream` = monocode.
 2. Keep every local change. `git log upstream/main..main` lists them; resolve
    conflicts in their favour unless upstream now does the same thing.
 3. Check the local behaviours still work, including:
-   - Terminal bold colour is Heliotrope `#b98cf5` (`src-tauri/defaults/terminal-theme.json`, `"bold"`).
+   - Terminal bold colour is Heliotrope `#b98cf5` (`src/tauri/defaults/terminal-theme.json`, `"bold"`).
    - `.html` files in commit and PR diffs have a Preview / Source toggle
      (`src/features/source-control/ui/HtmlFilePreview.tsx`, served by
-     `html_preview_put` in `src-tauri/src/artifacts.rs`).
+     `html_preview_put` in `src/tauri/src/artifacts.rs`).
 4. Run the checks in `AGENTS.md`, then `node scripts/pi-patches/apply.mjs`.
 
 ## Adding a new local patch

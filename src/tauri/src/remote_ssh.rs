@@ -408,7 +408,7 @@ fn bootstrap_script_from_template(platform: HostPlatform, template: &str) -> Str
         HostPlatform::Windows => template
             .replace("@@VERSION@@", &powershell_quote(version))
             .replace("@@RELEASE@@", &powershell_quote(&url))
-            .replace("@@ACL@@", include_str!("../../host/windows-acl.ps1")),
+            .replace("@@ACL@@", include_str!("../../../host/windows-acl.ps1")),
     }
 }
 

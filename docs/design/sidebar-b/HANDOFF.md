@@ -135,7 +135,7 @@ the "CHECKED OUT / REMOTE" branch menu (use Working copies popover instead).
 ## Adversarial QA checklist
 
 Run `npx vitest run src/features/terminal src/features/sessions src/features/source-control src/features/inbox`,
-`cargo test --manifest-path src-tauri/Cargo.toml --no-default-features`, `npx tauri dev`, then check:
+`cargo test --manifest-path src/tauri/Cargo.toml --no-default-features`, `npx tauri dev`, then check:
 
 - Every colour resolves to a token; grep the diff for `#[0-9a-f]{3,6}` and `rgb(` in TSX.
 - Light theme, dark theme, a workspace theme, inset layout: nothing unreadable or hard-coded.

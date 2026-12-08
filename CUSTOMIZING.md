@@ -45,7 +45,7 @@ Every key is optional and wins over the built-in look:
 | `selectionBackground`, `selectionForeground` | Selected text |
 | `black` … `brightWhite` | The 16 ANSI colors (`red`, `brightBlue`, …) |
 
-The built-in look is `src-tauri/defaults/terminal-theme.json`. Change that file
+The built-in look is `src/tauri/defaults/terminal-theme.json`. Change that file
 to change what everyone gets on a fresh install.
 
 Precedence: your iTerm2 default profile (font, spacing, cursor, keys), then
@@ -57,10 +57,10 @@ the built-in theme, then your `terminal-theme.json`.
 |---|---|
 | Session pane = terminal running the agent | `src/features/sessions/ui/SessionTerminal.tsx` |
 | Agent picker on a new session | `src/features/sessions/ui/AgentPicker.tsx` |
-| Default agent commands | `src-tauri/src/agents.rs` |
-| Finding agent sessions on disk (sidebar) | `src-tauri/src/agent_sessions.rs` |
+| Default agent commands | `src/tauri/src/agents.rs` |
+| Finding agent sessions on disk (sidebar) | `src/tauri/src/agent_sessions.rs` |
 | Importing them as sidebar rows | `src/features/sessions/data/agentSessions.ts` |
-| Reading iTerm's profile, cell size, theme layering | `src-tauri/src/iterm_profile.rs` |
+| Reading iTerm's profile, cell size, theme layering | `src/tauri/src/iterm_profile.rs` |
 | Applying font, spacing and colors to xterm | `src/features/terminal/model/itermProfile.ts` |
 | Bold-text color rewrite | `src/features/terminal/model/boldColor.ts` |
 | Terminal view, start-up and sizing | `src/features/terminal/ui/TerminalView.tsx`, `src/features/terminal/model/terminalLayout.ts` |
@@ -80,7 +80,7 @@ Paste any of these into an agent running in this repo:
 - **Sidebar sessions for a new agent:** "Make AgentDeck list `<agent>` sessions
   in the sidebar. Its transcripts live in `<path>`, with the project folder in
   `<field>`. Add a parser to agent_sessions.rs like the Pi one, with a fixture test."
-- **Colors:** "In src-tauri/defaults/terminal-theme.json, make replies whiter
+- **Colors:** "In src/tauri/defaults/terminal-theme.json, make replies whiter
   and the ANSI blue softer."
 - **Spacing:** "Give the AgentDeck terminal 20% more line spacing than iTerm."
 - **Margins:** "Make the terminal's side margins 12px."
@@ -131,7 +131,7 @@ repo. To get the same setup:
 - **Bitbucket.** Settings → Bitbucket signs in to Cloud with an Atlassian email + API
   token (or "Use my Jira account"), or to Data Center with its URL + an HTTP access
   token. Pull requests then show in the Inbox and the Changes tab. Rust:
-  `src-tauri/src/bitbucket.rs`; TS: `src/features/inbox/model/bitbucket.ts`. Opening one
+  `src/tauri/src/bitbucket.rs`; TS: `src/features/inbox/model/bitbucket.ts`. Opening one
   folder asks "Where does your code live?" (`src/features/projects/ui/AddProjectDialog.tsx`).
 - **Pi: the real Codex harness inside pi.** Install `extras/pi-codex-bridge`
   (needs the `codex` CLI, signed in), then pick a **(Codex)** model with `/model`:
@@ -142,7 +142,7 @@ repo. To get the same setup:
 
   See [its README](extras/pi-codex-bridge/README.md) for commands and what maps to what.
   AgentDeck's pi agent starts new sessions on it (`pi --model codex/gpt-6.2-sol || pi`
-  in `default_agents()`, `src-tauri/src/agents.rs`, and in `~/.config/monocode/agents.json`);
+  in `default_agents()`, `src/tauri/src/agents.rs`, and in `~/.config/monocode/agents.json`);
   without Codex set up it falls back to plain `pi`.
 - **Pi: bold green and purple, a bullet before each reply, compact sent
   messages.** These edit Pi's own bundle, so they come as a script:

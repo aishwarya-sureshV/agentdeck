@@ -229,7 +229,7 @@ test("narrow window keeps the column readable", async ({ page }) => {
 
 // Git states inside the B card (fixture `?git=`), the Working copies popover
 // and the commit box. The real-repo side is covered by the `sidebar_b_*`
-// Rust tests in src-tauri/src/fs.rs.
+// Rust tests in src/tauri/src/fs.rs.
 async function changes(page: Page, query: string) {
   await open(page, query);
   await page.getByRole("tab", { name: "Changes" }).click();

@@ -15,10 +15,10 @@ npx playwright test tests/browser/sidebar-b.spec.ts --project=chromium
 | 1. Shell: one column, card, bottom bar | `src/app/shell/Sidebar.tsx:1028` (`stacked`), `ProjectRail.tsx:150` (`column`), `ProjectRail.tsx:1326` (`RailBottomBar`), `RailAction.tsx:14` (`stacked` rows) |
 | 2. Card header: logo, name, provider chip, Go to File, collapse, working copy | `Sidebar.tsx:2471` (`projectCardHeader`), `Sidebar.tsx:2453` (collapse, persisted as `monocode.workspaceCollapsed`); host from the remote in `src/features/source-control/model/codeHost.ts` and `hooks/useCodeHost.ts` |
 | 3. Tabs Sessions · Files · Changes | `Sidebar.tsx` (tab label "Files", no diff stat in B) |
-| 4. Changes: Commits by day and Pull requests under the working changes | `src/features/source-control/ui/ProjectHistoryLists.tsx:113` (`CommitsSection`), `:273` (`PullRequestsSection`); `src/features/inbox/model/inboxRailList.ts`; Rust `git_commit_stats` / `git_remote_urls` in `src-tauri/src/fs.rs:968,976` |
+| 4. Changes: Commits by day and Pull requests under the working changes | `src/features/source-control/ui/ProjectHistoryLists.tsx:113` (`CommitsSection`), `:273` (`PullRequestsSection`); `src/features/inbox/model/inboxRailList.ts`; Rust `git_commit_stats` / `git_remote_urls` in `src/tauri/src/fs.rs:968,976` |
 | 5. Commit in the main view | `src/features/source-control/ui/CommitDiff.tsx:350` (`CommitHeader`: identity row, title, meta, Revert / Copy hash / Open in host, Summary · Code, Hunks / Full file), `:550` (`CommitSummary`); Code tab uses the read-only `ChangeList` tree beside `UnifiedDiffView`; `git_revert_commit` in `fs.rs:1244` |
 | 6. Pull request in the main view | Unchanged `InboxView` with a new `focusItem` prop that hides the list (`src/features/inbox/ui/InboxView.tsx:402`); `onOpenPullRequest` in `src/app/App.tsx:12291` |
-| 7. Bitbucket parity + onboarding | `src-tauri/src/bitbucket.rs` (Cloud via Atlassian email + API token, Data Center via HTTP access token; list, todos, details, thread, comment, diff), `src/features/inbox/model/bitbucket.ts`, `src/features/settings/ui/BitbucketSettings.tsx:28` (same form as `JiraSettings`, plus "Use my Jira account"), `src/features/projects/ui/AddProjectDialog.tsx:36` (opened by `pickProject`, `App.tsx:6635`) |
+| 7. Bitbucket parity + onboarding | `src/tauri/src/bitbucket.rs` (Cloud via Atlassian email + API token, Data Center via HTTP access token; list, todos, details, thread, comment, diff), `src/features/inbox/model/bitbucket.ts`, `src/features/settings/ui/BitbucketSettings.tsx:28` (same form as `JiraSettings`, plus "Use my Jira account"), `src/features/projects/ui/AddProjectDialog.tsx:36` (opened by `pickProject`, `App.tsx:6635`) |
 
 ## Checks
 
@@ -26,7 +26,7 @@ npx playwright test tests/browser/sidebar-b.spec.ts --project=chromium
   1788 pass. 163 test files/cases fail, and those are the **same 163 that fail on `1b147c0f`**,
   before this work. They are environment issues such as `localStorage.clear` being undefined
   and usage-chip assertions. No new failures.
-- `cargo test --manifest-path src-tauri/Cargo.toml --no-default-features`: 698 pass. New:
+- `cargo test --manifest-path src/tauri/Cargo.toml --no-default-features`: 698 pass. New:
   commit stats ×2, sha validation, and Bitbucket ×5 (URLs, remotes, PR parsing for Cloud
   and Data Center, nested replies, raw diff).
 - `tsc`: clean.
@@ -125,7 +125,7 @@ npx playwright test tests/browser/sidebar-b.spec.ts --project=chromium
 The native window couldn't be driven (no computer-use tools in this session), so each row was
 covered twice:
 
-- **Real git through the backend:** three new Rust tests in `src-tauri/src/fs.rs`
+- **Real git through the backend:** three new Rust tests in `src/tauri/src/fs.rs`
   (`sidebar_b_*`) build throwaway repos in a temp dir and call the same functions the UI's
   commands call.
 - **The B container in the browser harness:** `?git=states|many|none|detached|empty` fixture
