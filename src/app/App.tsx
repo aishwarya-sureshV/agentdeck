@@ -1559,6 +1559,7 @@ function Workspace({
   const [filePickerOpen, setFilePickerOpen] = useState(false);
   const [filePickerInitialQuery, setFilePickerInitialQuery] = useState("");
   const [filePickerResetToken, setFilePickerResetToken] = useState(0);
+  const [focusMode, setFocusMode] = useState(false);
   const [dirtyFiles, setDirtyFiles] = useState<Set<string>>(
     () => new Set(windowTransfer?.dirtyFileIds ?? []),
   );
@@ -14187,8 +14188,15 @@ function Workspace({
     if (monoViewIdRef.current) closeMonoView();
     onNew();
   };
-  const workspaceTitleBar = (
+  const onToggleFocusMode = () => {
+    const next = !focusMode;
+    setFocusMode(next);
+    void getCurrentWindow().setFullscreen(next).catch(() => {});
+  };
+  const titleBarElement = (
     <TitleBar
+      focusMode={focusMode}
+      onToggleFocusMode={onToggleFocusMode}
       // A Mono in full view stands apart from the project's tabs, except
       // in the inset layout, where it is one of them.
       tabs={monoCovers && !insetLayout ? NO_TITLE_TABS : titleTabs}
@@ -14264,6 +14272,15 @@ function Workspace({
       recents={recents}
       onSelectProject={onSelectProject}
     />
+  );
+  // Focus mode tucks the bar above the window; a thin strip at the top
+  // brings it back on hover.
+  const workspaceTitleBar = focusMode ? (
+    <div className="focus-title-bar">
+      <div className="focus-title-bar-inner">{titleBarElement}</div>
+    </div>
+  ) : (
+    titleBarElement
   );
 
   const sessionSidebar = (

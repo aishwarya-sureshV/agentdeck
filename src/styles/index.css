@@ -4547,3 +4547,24 @@ html.layout-inset.theme-light .dialog-scrim {
 .pane-sash:active::after {
   opacity: 1;
 }
+
+/* Focus mode: the title bar hides above the window, leaving a 6px hover strip. */
+.focus-title-bar {
+  position: relative;
+  height: 0;
+  z-index: 60;
+}
+.focus-title-bar-inner {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  background: var(--color-background-base);
+  transform: translateY(calc(-100% + 6px));
+  opacity: 0;
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+.focus-title-bar-inner:hover,
+.focus-title-bar-inner:focus-within {
+  transform: none;
+  opacity: 1;
+}

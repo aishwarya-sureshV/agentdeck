@@ -8,6 +8,8 @@ import {
   PanelLeft,
   GitBranch,
   Plus,
+  Maximize2,
+  Minimize2,
   Search,
   Settings,
   StickyNote,
@@ -157,6 +159,8 @@ type Props = {
   onNewTerminal?: () => void;
   /** Splits the focused pane, as Pane > Split Right / Down do. */
   onSplit?: (dir: "right" | "down") => void;
+  focusMode?: boolean;
+  onToggleFocusMode?: () => void;
   /** Inset layout: a new session, from the end of the tabs. */
   onNewSession?: () => void;
   /** The + beside the split buttons: a new session in the chosen project. */
@@ -593,15 +597,7 @@ export function IconButton({
 }
 
 export function DevModeLabel() {
-  if (!import.meta.env.DEV) return null;
-  return (
-    <span
-      title="Development build"
-      className="mr-1 min-w-0 truncate rounded-md bg-skill/15 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-skill"
-    >
-      Development
-    </span>
-  );
+  return null;
 }
 
 /** The Development badge as an icon, for the inset title bar. */
@@ -636,7 +632,10 @@ export function TabVisitNav({
   onTogglePanel,
   panelActive = false,
   panelLabel = "Toggle Projects",
+  extra,
 }: {
+  /** Shown between the arrows and the panel toggle. */
+  extra?: ReactNode;
   canGoBack?: boolean;
   canGoForward?: boolean;
   onGoBack?: () => void;
@@ -661,6 +660,7 @@ export function TabVisitNav({
       >
         <ChevronRight className="size-3.5" strokeWidth={1.75} />
       </IconButton>
+      {extra}
       {onTogglePanel ? (
         <IconButton
           label={panelLabel}
@@ -771,6 +771,8 @@ function TitleBarComponent({
   onSelect,
   onNewTerminal,
   onSplit,
+  focusMode,
+  onToggleFocusMode,
   onNewSession,
   onNewSessionIn,
   onOpenSettings,
@@ -1066,37 +1068,17 @@ function TitleBarComponent({
     (mono && (onToggleMonoOverview || onOpenMonoSettings)) ||
     (!IS_MAC && !hideWindowControls) ? (
       <div className="flex h-full shrink-0 items-stretch">
-        {showSplit ? (
-          <div className="flex items-center gap-0.5 px-1.5">
-            {onNewSessionIn ? (
-              // cwd "" lists every recent project, the current one included.
-              <CwdPicker
-                cwd=""
-                recents={recents}
-                placement="below"
-                onCwdChange={onNewSessionIn}
-                buttonClassName="grid size-6 place-items-center rounded text-content/50 hover:bg-content/10 hover:text-content"
-              >
-                <Plus className="size-3.5" strokeWidth={1.75} aria-label="New session in project" />
-              </CwdPicker>
-            ) : null}
+        {showSplit && onToggleFocusMode ? (
+          <div className="flex items-center px-1.5">
             <IconButton
-              label={`Split Pane Right (${MOD}D)`}
-              onClick={() => onSplit?.("right")}
+              label={focusMode ? "Exit focus mode" : "Focus mode"}
+              onClick={onToggleFocusMode}
             >
-              <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden>
-                <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                <path d="M8 2.75v10.5" stroke="currentColor" strokeWidth="1.4" />
-              </svg>
-            </IconButton>
-            <IconButton
-              label={`Split Pane Down (${MOD}${SHIFT}D)`}
-              onClick={() => onSplit?.("down")}
-            >
-              <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden>
-                <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                <path d="M1.75 8h12.5" stroke="currentColor" strokeWidth="1.4" />
-              </svg>
+              {focusMode ? (
+                <Minimize2 className="size-3.5" strokeWidth={1.75} />
+              ) : (
+                <Maximize2 className="size-3.5" strokeWidth={1.75} />
+              )}
             </IconButton>
           </div>
         ) : null}
@@ -1379,6 +1361,18 @@ function TitleBarComponent({
                 >
                   <Plus className="size-3.5" strokeWidth={1.75} />
                 </button>
+              ) : showSplit && onNewSessionIn ? (
+                // cwd "" lists every recent project, the current one included.
+                <CwdPicker
+                  cwd=""
+                  recents={recents}
+                  placement="below"
+                  onCwdChange={onNewSessionIn}
+                  className="items-center"
+                  buttonClassName="ml-0.5 grid size-7 shrink-0 place-items-center rounded-md text-content/50 hover:bg-content/10 hover:text-content"
+                >
+                  <Plus className="size-3.5" strokeWidth={1.75} aria-label="New session in project" />
+                </CwdPicker>
               ) : null}
             </div>
           </div>
