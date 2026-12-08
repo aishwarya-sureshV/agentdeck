@@ -245,6 +245,15 @@ pub fn session_upsert(
         return Err("blocks must be an array".into());
     }
 
+    // Warm the (cached) git lookup before taking the store lock: a slow git
+    // here would otherwise stall every session command behind this one.
+    let _ = crate::fs::git_info_for(&crate::fs::expand_home(
+        session
+            .worktree_cwd
+            .as_deref()
+            .filter(|cwd| !cwd.is_empty())
+            .unwrap_or(&session.cwd),
+    ));
     let conn = store.conn.lock().map_err(|_| "Session store is locked")?;
     let summary = upsert_session(&conn, &session).map_err(|e| e.to_string())?;
     Ok(summary)
@@ -274,6 +283,8 @@ pub fn session_list_by_project(
     if cwd.trim().is_empty() {
         return Err("cwd is required".into());
     }
+    // As in session_upsert: run the cached git lookup outside the lock.
+    let _ = crate::fs::git_info_for(&crate::fs::expand_home(&cwd));
     let conn = store.conn.lock().map_err(|_| "Session store is locked")?;
     list_by_project(&conn, &cwd).map_err(|e| e.to_string())
 }
