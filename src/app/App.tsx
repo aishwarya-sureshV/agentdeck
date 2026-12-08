@@ -14114,6 +14114,7 @@ function Workspace({
       onSelect={onSelectTitleTab}
       onNewTerminal={onNewTerminal}
       onSplit={onSplit}
+      onNewSessionIn={newSessionIn}
       onNewSession={
         insetLayout && !settingsOpen && looksLikeProject(sidebarCwd)
           ? onNewFromTitleBar

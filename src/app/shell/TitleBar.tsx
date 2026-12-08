@@ -159,6 +159,8 @@ type Props = {
   onSplit?: (dir: "right" | "down") => void;
   /** Inset layout: a new session, from the end of the tabs. */
   onNewSession?: () => void;
+  /** The + beside the split buttons: a new session in the chosen project. */
+  onNewSessionIn?: (cwd: string) => void;
   onOpenSettings?: () => void;
   onOpenInbox?: () => void;
   onOpenNotes?: () => void;
@@ -770,6 +772,7 @@ function TitleBarComponent({
   onNewTerminal,
   onSplit,
   onNewSession,
+  onNewSessionIn,
   onOpenSettings,
   onOpenInbox,
   onOpenNotes,
@@ -1065,6 +1068,18 @@ function TitleBarComponent({
       <div className="flex h-full shrink-0 items-stretch">
         {showSplit ? (
           <div className="flex items-center gap-0.5 px-1.5">
+            {onNewSessionIn ? (
+              // cwd "" lists every recent project, the current one included.
+              <CwdPicker
+                cwd=""
+                recents={recents}
+                placement="below"
+                onCwdChange={onNewSessionIn}
+                buttonClassName="grid size-6 place-items-center rounded text-content/50 hover:bg-content/10 hover:text-content"
+              >
+                <Plus className="size-3.5" strokeWidth={1.75} aria-label="New session in project" />
+              </CwdPicker>
+            ) : null}
             <IconButton
               label={`Split Pane Right (${MOD}D)`}
               onClick={() => onSplit?.("right")}
