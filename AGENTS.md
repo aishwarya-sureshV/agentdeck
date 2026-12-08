@@ -1,5 +1,8 @@
 # Notes for coding agents
 
+**Updating pi, pi extensions or monocode? Follow `docs/LOCAL-PATCHES.md`.**
+Local patches must be reapplied after every update.
+
 AgentDeck is a Tauri 2 app: Rust in `src-tauri/`, React and TypeScript in `src/`.
 Sessions are terminals (xterm.js on a real PTY) running CLI agents.
 
