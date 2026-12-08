@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GitHistoryCommit } from "../../../platform/tauri/fs";
-import { groupCommitsByDay, splitCommitsByRemote } from "./ProjectHistoryLists";
+import { commitWhen, splitCommitsByRemote } from "./ProjectHistoryLists";
 
 const at = (iso: string, sha: string): GitHistoryCommit => ({
   sha,
@@ -13,33 +13,15 @@ const at = (iso: string, sha: string): GitHistoryCommit => ({
   head: false,
 });
 
-describe("groupCommitsByDay", () => {
-  it("groups consecutive commits on one local day, keeping list order", () => {
-    const groups = groupCommitsByDay(
-      [
-        at("2026-12-07T18:00:00", "c1"),
-        at("2026-12-07T09:00:00", "c2"),
-        at("2026-12-03T12:00:00", "c3"),
-        // Topological order can return to an earlier day: a new group.
-        at("2026-12-07T08:00:00", "c4"),
-      ],
-      "en-US",
-    );
-    expect(groups.map((group) => group.label)).toEqual([
-      "Dec 7",
-      "Dec 3",
-      "Dec 7",
-    ]);
-    expect(groups[0]!.commits.map((commit) => commit.sha)).toEqual(["c1", "c2"]);
-  });
-
-  it("puts undated commits under their own label", () => {
-    const [group] = groupCommitsByDay([{ ...at("2026-12-07T00:00:00", "x"), timestamp: 0 }]);
-    expect(group!.label).toBe("Undated");
-  });
-
-  it("is empty for no commits", () => {
-    expect(groupCommitsByDay([])).toEqual([]);
+describe("commitWhen", () => {
+  const now = new Date(2026, 11, 9, 12, 0).getTime();
+  const sec = (ms: number) => Math.floor(ms / 1000);
+  it("shows the age within the last day and the date after", () => {
+    expect(commitWhen(sec(now - 5 * 60_000), now, "en-US")).toMatch(/5m/);
+    expect(commitWhen(sec(now - 23 * 3_600_000), now, "en-US")).toMatch(/23h/);
+    expect(commitWhen(sec(new Date(2026, 11, 7, 9).getTime()), now, "en-US")).toBe("Dec 7");
+    expect(commitWhen(sec(new Date(2025, 0, 3).getTime()), now, "en-US")).toBe("Jan 3, 2025");
+    expect(commitWhen(0, now)).toBe("");
   });
 });
 

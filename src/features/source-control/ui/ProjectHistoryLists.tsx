@@ -29,39 +29,19 @@ export const HISTORY_PAGE_SIZE = 20;
 let commitsOpen = true;
 let pullRequestsOpen = true;
 
-export type CommitDayGroup = {
-  /** Local calendar day, `YYYY-MM-DD`. */
-  day: string;
-  label: string;
-  commits: GitHistoryCommit[];
-};
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Commits in list order, grouped under "<day>" labels such as "Dec 7". */
-export function groupCommitsByDay(
-  commits: readonly GitHistoryCommit[],
-  locale?: string,
-): CommitDayGroup[] {
-  const format = new Intl.DateTimeFormat(locale, {
+/** "4m ago"-style age within the last day, otherwise the date ("Dec 7"). */
+export function commitWhen(timestampSec: number, now: number, locale?: string): string {
+  const ms = timestampSec * 1000;
+  if (!(timestampSec > 0)) return "";
+  if (now - ms < DAY_MS) return formatRelative(ms, now);
+  const date = new Date(ms);
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
-  });
-  const groups: CommitDayGroup[] = [];
-  for (const commit of commits) {
-    const date = new Date(commit.timestamp * 1000);
-    const valid = Number.isFinite(date.getTime()) && commit.timestamp > 0;
-    const day = valid
-      ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-      : "";
-    const last = groups[groups.length - 1];
-    if (last && last.day === day) last.commits.push(commit);
-    else
-      groups.push({
-        day,
-        label: valid ? format.format(date) : "Undated",
-        commits: [commit],
-      });
-  }
-  return groups;
+    ...(date.getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}),
+  }).format(date);
 }
 
 export type CommitsByRemote = {
@@ -142,22 +122,9 @@ const RAIL_NODE: Record<CommitKind, string> = {
   pushed: "bg-content/35",
 };
 
-function KindArrow({ kind }: { kind: Exclude<CommitKind, "pushed"> }) {
-  return (
-    <svg viewBox="0 0 24 24" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      {kind === "unpushed" ? (
-        <path d="M12 19V5M5 12l7-7 7 7" />
-      ) : (
-        <path d="M12 5v14M5 12l7 7 7-7" />
-      )}
-    </svg>
-  );
-}
-
 function CommitRow({
   commit,
   kind,
-  day,
   remoteTag,
   first,
   last,
@@ -167,8 +134,6 @@ function CommitRow({
 }: {
   commit: GitHistoryCommit;
   kind: CommitKind;
-  /** Shown on the first commit of each day. */
-  day?: string;
   /** The upstream branch name, on the first commit it already has. */
   remoteTag?: string;
   /** Where the row sits on the rail, so the line stops at the ends. */
@@ -178,7 +143,7 @@ function CommitRow({
   selected: boolean;
   onOpenCommit: (commit: GitHistoryCommit, pin?: boolean) => void;
 }) {
-  const age = formatRelative(commit.timestamp * 1000, now);
+  const when = commitWhen(commit.timestamp, now);
   return (
     <li>
       {/* A div, not a button, so the commit id inside can be selected. */}
@@ -224,14 +189,7 @@ function CommitRow({
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-[10px] leading-3.5 text-content/55">
             <span className="min-w-0 flex-1 truncate">
-              {commit.author}
-              {day ? (
-                <>
-                  {" · "}
-                  <span className="font-medium text-content/75">{day}</span>
-                </>
-              ) : null}
-              {age ? ` · ${age}` : ""}
+              {when ? `${commit.author} · ${when}` : commit.author}
             </span>
             <span
               // Click selects the whole id for copying instead of opening the commit.
@@ -249,8 +207,8 @@ function CommitRow({
 }
 
 /** The Changes tab's commits, opened in the main view on click: incoming from
- * the upstream branch, unpushed, then pushed history. One header; the day
- * shows on the first commit of each day, and the upstream branch as a tag. */
+ * the upstream branch, unpushed, then pushed history, on a rail. Commits
+ * from the last day show their age, older ones their date. */
 export function CommitsSection({
   cwd,
   enabled,
@@ -276,20 +234,9 @@ export function CommitsSection({
     ],
     [split.incoming, split.unpushed, shownPushed],
   );
-  // The first commit of each day carries its day label.
-  const dayLabels = useMemo(() => {
-    const labels = new Map<string, string>();
-    for (const group of groupCommitsByDay(rows.map((row) => row.commit))) {
-      const first = group.commits[0];
-      if (first) labels.set(first.sha, group.label);
-    }
-    return labels;
-  }, [rows]);
   const now = Date.now();
   const remote = upstream ? upstream : null;
   const firstPushed = remote ? shownPushed[0]?.sha : undefined;
-  const ahead = split.unpushed.length;
-  const behind = split.incoming.length;
   return (
     <div className="mt-1">
       <FileSection
@@ -299,24 +246,6 @@ export function CommitsSection({
           commitsOpen = !open;
           setOpen(commitsOpen);
         }}
-        trailing={
-          ahead || behind ? (
-            <span className="flex shrink-0 items-center gap-2 pr-1 text-[10.5px] font-semibold">
-              {behind ? (
-                <span className="flex items-center gap-0.5 text-sky-300/90" title={remote ? `On ${remote}, not pulled yet` : undefined}>
-                  <KindArrow kind="incoming" />
-                  {behind} to pull
-                </span>
-              ) : null}
-              {ahead ? (
-                <span className="flex items-center gap-0.5 text-amber-300/90" title={remote ? `Not on ${remote} yet` : undefined}>
-                  <KindArrow kind="unpushed" />
-                  {ahead} to push
-                </span>
-              ) : null}
-            </span>
-          ) : null
-        }
         headerActions={[]}
       >
         {error ? (
@@ -329,7 +258,6 @@ export function CommitsSection({
             key={commit.sha}
             commit={commit}
             kind={kind}
-            day={dayLabels.get(commit.sha)}
             remoteTag={commit.sha === firstPushed ? remote ?? undefined : undefined}
             first={index === 0}
             last={index === rows.length - 1}
