@@ -283,7 +283,7 @@ export function CommitsSection({
             <ul>{split.unpushed.map(row)}</ul>
           </li>
         ) : null}
-        {remote && groups.length > 0 ? <li><GroupLabel label={`Pushed to ${remote}`} /></li> : null}
+        {remote && groups.length > 0 ? <li><GroupLabel label={remote} tone="text-amber-300/80" /></li> : null}
         {groups.map((group) => (
           <li key={`${group.day}:${group.commits[0]?.sha}`}>
             <GroupLabel label={group.label} />

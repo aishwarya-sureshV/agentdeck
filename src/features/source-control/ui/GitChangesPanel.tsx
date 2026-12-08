@@ -867,7 +867,9 @@ function ChangedFiles({
         ref={lockOverscroll}
         className="min-h-0 flex-1 overflow-y-auto overscroll-none py-1"
       >
-        {files.length === 0 ? (
+        {files.length === 0 &&
+        // Layout B's Commits list already groups unpushed and incoming ones.
+        !(extra && index && (index.ahead > 0 || index.behind > 0)) ? (
           <p className="px-3 py-2 text-[12px] text-content/45">
             {index
               ? index.ahead > 0 || index.behind > 0
