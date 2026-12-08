@@ -220,6 +220,13 @@ pub fn serve_html<R: tauri::Runtime>(
         return not_found();
     }
     let id = request.uri().path().trim_start_matches('/');
+    if id.starts_with(PREVIEW_PREFIX) {
+        let previews = PREVIEWS.lock().unwrap_or_else(|e| e.into_inner());
+        return match previews.iter().find(|(key, _)| key == id) {
+            Some((_, html)) => html_response(html),
+            None => not_found(),
+        };
+    }
     if validate_id(id, "artifact").is_err() {
         return not_found();
     }
@@ -233,14 +240,42 @@ pub fn serve_html<R: tauri::Runtime>(
     let Some(artifact) = artifact.filter(|a| a.kind == ArtifactKind::Html) else {
         return not_found();
     };
+    html_response(&artifact.body)
+}
+
+/// An HTML file from a diff (a commit or PR), held so a sandboxed frame can
+/// show it. Same CSP and bootstrap as artifacts.
+const PREVIEW_PREFIX: &str = "preview-";
+// ponytail: last 16 previews in memory for the app session; nothing persists.
+const PREVIEW_LIMIT: usize = 16;
+static PREVIEWS: std::sync::Mutex<std::collections::VecDeque<(String, String)>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+
+/// Stores `html` for preview and returns the id to serve it under.
+#[tauri::command]
+pub fn html_preview_put(html: String) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    html.hash(&mut hasher);
+    let id = format!("{PREVIEW_PREFIX}{:016x}", hasher.finish());
+    let mut previews = PREVIEWS.lock().unwrap_or_else(|e| e.into_inner());
+    previews.retain(|(key, _)| key != &id);
+    previews.push_back((id.clone(), html));
+    while previews.len() > PREVIEW_LIMIT {
+        previews.pop_front();
+    }
+    id
+}
+
+fn html_response(body: &str) -> tauri::http::Response<Vec<u8>> {
     tauri::http::Response::builder()
         .status(200)
         .header("Content-Type", "text/html; charset=utf-8")
         .header("Content-Security-Policy", HTML_CSP)
         .header("Cache-Control", "no-store")
         .header("X-Content-Type-Options", "nosniff")
-        .body(with_bootstrap(&artifact.body).into_bytes())
-        .unwrap_or_else(|_| not_found())
+        .body(with_bootstrap(body).into_bytes())
+        .unwrap_or_default()
 }
 
 /// Inserts the bootstrap at the start of `<head>`, else after `<html>` or the

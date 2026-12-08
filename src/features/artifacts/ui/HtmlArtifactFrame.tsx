@@ -83,9 +83,12 @@ export function HtmlArtifactFrame({
   id,
   title,
   version,
+  src,
 }: {
   id: string;
   title: string;
+  /** A page URL to show in place of the artifact's own, as for a diff preview. */
+  src?: string;
   /** Changes when the artifact is saved, reloading the page. */
   version: number;
 }) {
@@ -139,7 +142,7 @@ export function HtmlArtifactFrame({
     <iframe
       ref={frameRef}
       data-html-artifact={id}
-      src={`${htmlArtifactUrl(id)}?v=${version}`}
+      src={src ?? `${htmlArtifactUrl(id)}?v=${version}`}
       title={title}
       sandbox="allow-scripts"
       referrerPolicy="no-referrer"

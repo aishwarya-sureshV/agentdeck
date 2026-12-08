@@ -46,6 +46,7 @@ import { forEachConcurrent } from "../../../shared/lib/concurrent";
 import type { UnifiedFileDiff } from "../model/unifiedDiff";
 import { prepareUnifiedDiff } from "../model/diffWorker";
 import { UnifiedDiffView, type UnifiedDiffFileModel } from "./UnifiedDiffView";
+import { HtmlFilePreview, isHtmlPath } from "./HtmlFilePreview";
 import type { DiffMedia } from "../model/unifiedDiffDocument";
 import { MarkdownDocumentPreview } from "../../sessions/ui/MarkdownDocumentPreview";
 import { MarkdownModeToggle } from "../../sessions/ui/MarkdownModeToggle";
@@ -251,7 +252,9 @@ export function CommitDiff({
         tooLarge: loaded?.tooLarge,
         media: loaded?.media,
         headerAccessory:
-          unified && isMarkdownPath(file.relative) && file.status !== "deleted" ? (
+          unified &&
+          (isMarkdownPath(file.relative) || isHtmlPath(file.relative)) &&
+          file.status !== "deleted" ? (
             <MarkdownModeToggle
               mode="source"
               onChange={(next) => {
@@ -334,6 +337,10 @@ export function CommitDiff({
     ];
   });
   const previewing = markdown.find((file) => file.id === previewId);
+  // HTML files render from the whole file at the commit, not the diff lines.
+  const htmlPreviewing = files.find(
+    (file) => file.relative === previewId && isHtmlPath(file.relative),
+  );
 
   // Rows take each file's counted lines once its diff has loaded.
   const treeFiles = files.map((file) => {
@@ -394,7 +401,18 @@ export function CommitDiff({
             </FileSection>
           </div>
           <div className="relative min-h-0 min-w-0 flex-1">
-            {previewing ? (
+            {htmlPreviewing ? (
+              <HtmlFilePreview
+                className="absolute inset-0"
+                label={htmlPreviewing.relative}
+                loadHtml={() =>
+                  gitCommitFileBlob(cwd, sha, htmlPreviewing.relative, false).then(
+                    (bytes) => new TextDecoder().decode(bytes),
+                  )
+                }
+                onSource={() => setPreviewId(undefined)}
+              />
+            ) : previewing ? (
               <MarkdownFilePreview
                 cwd={cwd}
                 file={previewing}

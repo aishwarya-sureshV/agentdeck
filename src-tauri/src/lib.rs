@@ -578,6 +578,7 @@ pub fn run() {
             notes::notes_upsert,
             artifacts::artifacts_list,
             artifacts::artifacts_get,
+            artifacts::html_preview_put,
             artifacts::artifacts_upsert,
             artifacts::artifacts_delete,
             notes::notes_delete,

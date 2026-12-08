@@ -35,6 +35,11 @@ export function htmlArtifactUrl(id: string): string {
   return convertFileSrc(id, "monoartifact");
 }
 
+/** Holds an HTML file's text for a sandboxed preview; returns its frame URL. */
+export async function htmlPreviewUrl(html: string): Promise<string> {
+  return htmlArtifactUrl(await invoke<string>("html_preview_put", { html }));
+}
+
 export function getArtifact(id: string): Promise<Artifact | null> {
   return invoke("artifacts_get", { id });
 }
