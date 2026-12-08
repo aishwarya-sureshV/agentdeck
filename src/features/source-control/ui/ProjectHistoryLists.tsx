@@ -109,18 +109,24 @@ function SectionNote({ children }: { children: string }) {
 
 type CommitKind = "incoming" | "unpushed" | "pushed";
 
-const RAIL_LINE: Record<CommitKind, string> = {
-  incoming: "bg-sky-300/50",
-  unpushed: "bg-amber-300/60",
-  pushed: "bg-content/15",
+const BADGE_TONE: Record<Exclude<CommitKind, "pushed">, string> = {
+  incoming: "bg-sky-300 text-[#16232b]",
+  unpushed: "bg-amber-300 text-[#2a2618]",
 };
 
-/** Hollow nodes for work not on both sides yet, solid for shared history. */
-const RAIL_NODE: Record<CommitKind, string> = {
-  incoming: "border-[1.5px] border-sky-300 bg-background-base",
-  unpushed: "border-[1.5px] border-amber-300 bg-background-base",
-  pushed: "bg-content/35",
-};
+/** ↑ for work only you have, ↓ for work only the remote has. */
+function PushBadge({ kind }: { kind: Exclude<CommitKind, "pushed"> }) {
+  return (
+    <span
+      title={kind === "unpushed" ? "Not pushed" : "Not pulled"}
+      className={`absolute top-px left-1/2 grid size-3.5 -translate-x-1/2 place-items-center rounded-full ${BADGE_TONE[kind]}`}
+    >
+      <svg viewBox="0 0 24 24" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d={kind === "unpushed" ? "M12 19V5M5 12l7-7 7 7" : "M12 5v14M5 12l7 7 7-7"} />
+      </svg>
+    </span>
+  );
+}
 
 function CommitRow({
   commit,
@@ -136,7 +142,7 @@ function CommitRow({
   kind: CommitKind;
   /** The upstream branch name, on the first commit it already has. */
   remoteTag?: string;
-  /** Where the row sits on the rail, so the line stops at the ends. */
+  /** Where a pushed row sits on the rail, so the line stops at the ends. */
   first: boolean;
   last: boolean;
   now: number;
@@ -160,21 +166,26 @@ function CommitRow({
           event.preventDefault();
           onOpenCommit(commit);
         }}
-        className={`flex w-full cursor-default items-start gap-2 px-2 py-1.5 text-left outline-none focus-visible:bg-content/5 ${
+        className={`flex w-full cursor-default items-start gap-2 px-2 py-2 text-left outline-none focus-visible:bg-content/5 ${
           selected ? "bg-selection text-content" : "text-content hover:bg-content/5"
         }`}
       >
-        {/* The rail: amber while commits are unpushed, sky for incoming. */}
-        <span aria-hidden className="relative w-3 shrink-0 self-stretch">
-          <span
-            className={`absolute left-1/2 w-px -translate-x-1/2 ${RAIL_LINE[kind]} ${
-              first && last ? "hidden" : first ? "top-2.5" : "-top-1.5"
-            } ${last ? "h-[15px]" : "-bottom-1.5"}`}
-          />
-          <span
-            title={kind === "unpushed" ? "Not pushed" : kind === "incoming" ? "Not pulled" : undefined}
-            className={`absolute top-1 left-1/2 size-[9px] -translate-x-1/2 rounded-full ${RAIL_NODE[kind]}`}
-          />
+        {/* Unpushed and incoming commits wear a badge; pushed history
+            shares one rail of dots. */}
+        <span className="relative w-4 shrink-0 self-stretch">
+          {kind === "pushed" ? (
+            <>
+              <span
+                aria-hidden
+                className={`absolute left-1/2 w-px -translate-x-1/2 bg-content/15 ${
+                  first && last ? "hidden" : first ? "top-2" : "-top-2"
+                } ${last ? "h-4" : "-bottom-2"}`}
+              />
+              <span aria-hidden className="absolute top-[5px] left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-content/35" />
+            </>
+          ) : (
+            <PushBadge kind={kind} />
+          )}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
@@ -238,7 +249,8 @@ export function CommitsSection({
   const remote = upstream ? upstream : null;
   const firstPushed = remote ? shownPushed[0]?.sha : undefined;
   return (
-    <div className="mt-1">
+    // Clear of the Changes list above it.
+    <div className="mt-4">
       <FileSection
         title="Commits"
         open={open}
@@ -259,7 +271,7 @@ export function CommitsSection({
             commit={commit}
             kind={kind}
             remoteTag={commit.sha === firstPushed ? remote ?? undefined : undefined}
-            first={index === 0}
+            first={index === split.incoming.length + split.unpushed.length}
             last={index === rows.length - 1}
             now={now}
             selected={commit.sha === selectedSha}
