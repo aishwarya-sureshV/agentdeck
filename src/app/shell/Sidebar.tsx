@@ -3702,14 +3702,18 @@ function SidebarComponent(props: Props) {
       >
         {content}
       </div>,
-      collapsed ? null : (
+      // Every sheet is followed by the same 8px: a plain gap when folded, the
+      // resize handle (same height) when open.
+      collapsed ? (
+        <div key={`${path}:gap`} aria-hidden className="h-2 shrink-0" />
+      ) : (
         <div
           key={`${path}:resize`}
           role="separator"
           aria-orientation="horizontal"
           aria-label={`Resize ${name}`}
           tabIndex={0}
-          className="group flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center"
+          className="group flex h-2 shrink-0 cursor-row-resize touch-none items-center justify-center"
           onPointerDown={(event) => startCardResize(path, event)}
           onKeyDown={(event) => {
             if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;

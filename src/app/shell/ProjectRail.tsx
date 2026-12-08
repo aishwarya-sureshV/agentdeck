@@ -716,14 +716,15 @@ function ProjectSection({
   folded?: boolean;
 }) {
   return (
-    <div className="shrink-0 mb-2">
+    <div className={`shrink-0 ${folded ? "" : "mb-2"}`}>
       <ProjectSectionHeader label={label} onAdd={onAdd} large={folded} />
       {items.length === 0 && emptyLabel ? (
         <p className="px-4 pb-1 text-[11px] leading-tight text-content/40">
           {emptyLabel}
         </p>
       ) : null}
-      <div className="flex flex-col gap-px px-2">
+      {/* Layout B: folded projects are sheets, spaced like the open ones. */}
+      <div className={`flex flex-col px-2 ${folded ? "gap-2 pt-px" : "gap-px"}`}>
         {items.map((item) => (
           <ProjectCard
             key={item.path}
