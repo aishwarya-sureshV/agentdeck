@@ -8,7 +8,7 @@ Renders of each board are in [`boards/`](boards/).
 
 ## Ground rules (read first)
 
-1. **Reuse monocode components; invent nothing.** Every piece below names the component to reuse.
+1. **Reuse agentdeck components; invent nothing.** Every piece below names the component to reuse.
    Where a board and a component disagree on a detail (size, weight, spacing, wording), **the
    component wins**. The boards are drawings of the components, not new designs.
 2. **Colours come only from the theme tokens** in `src/styles/index.css`: `bg-background-base`,
@@ -23,7 +23,7 @@ Renders of each board are in [`boards/`](boards/).
 
 - Layout B: one column; projects listed; the **open project is a card** holding its workspace.
 - No dock / icon strip (C was dropped). No "N need you" pills. No blue buttons or chips — blue
-  (`accent`) only on unread dots and count pills, as monocode does today.
+  (`accent`) only on unread dots and count pills, as agentdeck does today.
 - Tabs in the project card: **Sessions · Files · Changes** (Files and Changes separate).
 - Project heading = project name; under it the **existing worktree/branch switcher** (`⇕`).
 - Changes tab = commit box + changed files + **Commits** list + **Pull requests** list.

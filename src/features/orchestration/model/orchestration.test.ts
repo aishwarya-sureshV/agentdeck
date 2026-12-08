@@ -23,7 +23,7 @@ function setup() {
     }),
     load: vi.fn(async (id: string) => saved.get(id) ?? null),
     enable: vi.fn(
-      async () => "/Applications/MonoCode.app/Contents/MacOS/monocode",
+      async () => "/Applications/AgentDeck.app/Contents/MacOS/agentdeck",
     ),
     disable: vi.fn(async () => {}),
     scopes: vi.fn(async (cwd: string, files: string[]) =>
@@ -48,7 +48,7 @@ function setup() {
         busy: false,
       });
       return {
-        scratchDir: `/private/var/folders/test/T/monocode-worker-${task.sessionId}`,
+        scratchDir: `/private/var/folders/test/T/agentdeck-worker-${task.sessionId}`,
         workspace: {
           id: `checkout:/worktrees/${task.id}`,
           projectCwd: run.cwd,
@@ -120,7 +120,7 @@ describe("worker assignment prompts", () => {
   it("keeps the task text and wraps it in the assignment envelope", () => {
     const sent = workerTurnPrompt("Review the branch.", ["src/App.tsx"]);
     expect(sent.startsWith("Review the branch.")).toBe(true);
-    expect(sent).toContain("<monocode_assignment>");
+    expect(sent).toContain("<agentdeck_assignment>");
     expect(sent).toContain("src/App.tsx");
     expect(sent).toContain("override any contradictory wording");
     expect(sent).toContain("stage, commit, push");
@@ -243,10 +243,10 @@ describe("local orchestration", () => {
       .mocked(f.host.submit)
       .mock.calls.find(
         ([id, prompt]) =>
-          id !== "lead" && String(prompt).includes("<monocode_assignment>"),
+          id !== "lead" && String(prompt).includes("<agentdeck_assignment>"),
       )?.[1];
     expect(workerPrompt).toContain("Define the types");
-    expect(workerPrompt).toContain("<monocode_assignment>");
+    expect(workerPrompt).toContain("<agentdeck_assignment>");
     expect(
       vi.mocked(f.host.submit).mock.calls.find(([id]) => id === "lead")?.[1],
     ).toContain("do not delegate duplicates");
@@ -1215,19 +1215,19 @@ describe("local orchestration", () => {
   });
   it("quotes the control path only when the shell needs it", () => {
     expect(
-      shellPath("/Applications/MonoCode.app/Contents/MacOS/monocode"),
-    ).toBe("/Applications/MonoCode.app/Contents/MacOS/monocode");
-    expect(shellPath("/Users/a b/MonoCode")).toBe("'/Users/a b/MonoCode'");
-    expect(shellPath("C:/Program Files/MonoCode/monocode.exe")).toBe(
-      '"C:/Program Files/MonoCode/monocode.exe"',
+      shellPath("/Applications/AgentDeck.app/Contents/MacOS/agentdeck"),
+    ).toBe("/Applications/AgentDeck.app/Contents/MacOS/agentdeck");
+    expect(shellPath("/Users/a b/AgentDeck")).toBe("'/Users/a b/AgentDeck'");
+    expect(shellPath("C:/Program Files/AgentDeck/agentdeck.exe")).toBe(
+      '"C:/Program Files/AgentDeck/agentdeck.exe"',
     );
-    expect(shellPath("C:\\Tools\\monocode.exe")).toBe(
-      "C:\\Tools\\monocode.exe",
+    expect(shellPath("C:\\Tools\\agentdeck.exe")).toBe(
+      "C:\\Tools\\agentdeck.exe",
     );
     // A backslash escapes in a POSIX shell, so bare would rewrite the path.
-    expect(shellPath("/Users/a\\b/MonoCode")).toBe("'/Users/a\\b/MonoCode'");
-    expect(shellPath("/Users/it's/MonoCode")).toBe(
-      "'/Users/it'\\''s/MonoCode'",
+    expect(shellPath("/Users/a\\b/AgentDeck")).toBe("'/Users/a\\b/AgentDeck'");
+    expect(shellPath("/Users/it's/AgentDeck")).toBe(
+      "'/Users/it'\\''s/AgentDeck'",
     );
   });
   it("treats an action named after an Object member as unknown", async () => {

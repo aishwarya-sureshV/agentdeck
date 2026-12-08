@@ -90,6 +90,6 @@ export function applyTerminalChrome(
   outer: HTMLElement,
   tui: boolean,
 ): void {
-  outer.classList.toggle("monocode-terminal--alt-screen", tui);
+  outer.classList.toggle("agentdeck-terminal--alt-screen", tui);
   term.options.overviewRuler = tui ? { width: MIN_TUI_SCROLLBAR_WIDTH } : {};
 }

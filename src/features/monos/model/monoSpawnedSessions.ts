@@ -1,5 +1,5 @@
 import { unwrapShellCommand } from "../../../integrations/harness/core/shellIntent";
-import { monoCodeToolCall } from "../../sessions/model/monocodeToolCall";
+import { agentDeckToolCall } from "../../sessions/model/agentdeckToolCall";
 import {
   isProseBlock,
   type TurnItem,
@@ -94,7 +94,7 @@ function sessionReceipt(block: Block): SessionReceipt {
         ? block.tool.preview.title
         : (block.tool.title ?? block.text);
     const call = command
-      ? monoCodeToolCall({
+      ? agentDeckToolCall({
           ...block,
           tool: {
             ...block.tool,

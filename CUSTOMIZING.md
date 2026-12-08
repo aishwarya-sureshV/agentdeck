@@ -1,8 +1,8 @@
 # Customizing AgentDeck
 
-AgentDeck is Monocode with the chat replaced by real agent terminals. Every
+AgentDeck is AgentDeck with the chat replaced by real agent terminals. Every
 session is a terminal running Claude Code, Codex, Pi or any CLI agent, with
-an iTerm-style look, split panes and Monocode's session sidebar.
+an iTerm-style look, split panes and AgentDeck's session sidebar.
 
 This guide lists every setting and where it lives, so you can make any change
 yourself or hand one sentence to a coding agent. Each recipe below works as a
@@ -10,7 +10,7 @@ one-off prompt: paste it into Claude Code, Codex or Pi opened in this repo.
 
 ## Settings you change without touching code
 
-Both files live in `~/.config/monocode/`. AgentDeck reads them when it starts,
+Both files live in `~/.config/agentdeck/`. AgentDeck reads them when it starts,
 so press **⌘R** (or restart the app) after editing.
 
 ### `agents.json`: which agents you can start
@@ -68,7 +68,7 @@ the built-in theme, then your `terminal-theme.json`.
 | Split buttons in the tab bar | `src/app/shell/TitleBar.tsx` |
 | Sidebar: open beside, pane markers | `src/app/shell/Sidebar.tsx` |
 | Divider between panes | `src/features/workspace/ui/PaneTree.tsx` |
-| Terminal CSS (margins, text rendering) | `src/styles/index.css` (`.monocode-terminal`) |
+| Terminal CSS (margins, text rendering) | `src/styles/index.css` (`.agentdeck-terminal`) |
 
 ## One-off prompts
 
@@ -142,7 +142,7 @@ repo. To get the same setup:
 
   See [its README](extras/pi-codex-bridge/README.md) for commands and what maps to what.
   AgentDeck's pi agent starts new sessions on it (`pi --model codex/gpt-6.2-sol || pi`
-  in `default_agents()`, `src/tauri/src/agents.rs`, and in `~/.config/monocode/agents.json`);
+  in `default_agents()`, `src/tauri/src/agents.rs`, and in `~/.config/agentdeck/agents.json`);
   without Codex set up it falls back to plain `pi`.
 - **Pi: bold green and purple, a bullet before each reply, compact sent
   messages.** These edit Pi's own bundle, so they come as a script:

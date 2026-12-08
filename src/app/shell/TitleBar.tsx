@@ -915,12 +915,12 @@ function TitleBarComponent({
       : "";
     const project = cwd ? basename(cwd) : "";
     if (activeName && project && activeName !== project) {
-      return `${activeName} — ${project} — MonoCode`;
+      return `${activeName} — ${project} — AgentDeck`;
     }
     if (project) {
-      return `${project} — MonoCode`;
+      return `${project} — AgentDeck`;
     }
-    return "MonoCode";
+    return "AgentDeck";
   }, [activeTab, cwd]);
 
   useEffect(() => {

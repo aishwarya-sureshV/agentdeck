@@ -1,10 +1,10 @@
 <h1 align="center">AgentDeck</h1>
 
 <p align="center">
-  <strong>Your coding agents in real terminals, with Monocode's session management.</strong>
+  <strong>Your coding agents in real terminals, with AgentDeck's session management.</strong>
 </p>
 
-AgentDeck is a fork of [Monocode](https://github.com/hardbeat920/monocode) that replaces the chat UI with embedded terminals:
+AgentDeck is a fork of [MonoCode](https://github.com/hardbeat920/monocode) that replaces the chat UI with embedded terminals:
 
 - **Every session is a terminal** running Claude Code, Codex, Pi or any CLI agent. Pick the agent when you open a new session.
 - **Sessions you start appear in the sidebar** (Claude, Codex and Pi), and reopening one resumes it.
@@ -20,22 +20,22 @@ npx tauri dev
 
 ---
 
-_The original Monocode README follows._
+_The original AgentDeck README follows._
 
-<h1 align="center">Monocode</h1>
+<h1 align="center">AgentDeck</h1>
 
 <p align="center">
   <strong>A GUI for your coding agents.</strong>
 </p>
 
 <p align="center">
-  <img width="1680" height="1050" alt="MonoCode with agent sessions open side by side" src="https://github.com/user-attachments/assets/89e04066-69de-473d-9aab-88b9ca3e3b7b" />
+  <img width="1680" height="1050" alt="AgentDeck with agent sessions open side by side" src="https://github.com/user-attachments/assets/89e04066-69de-473d-9aab-88b9ca3e3b7b" />
 </p>
 
 > [!NOTE]
-> **Try the new [Monocode Native preview](https://github.com/hardbeat920/monocode/releases)**, our experimental Rust + GPUI app for macOS, Linux and Windows. Read the [preview details](#monocode-native-preview) before installing.
+> **Try the new [AgentDeck Native preview](https://github.com/aishwarya-sureshV/agentdeck/releases)**, our experimental Rust + GPUI app for macOS, Linux and Windows. Read the [preview details](#agentdeck-native-preview) before installing.
 
-Works with your subscriptions on Claude Code, Codex, Cursor, Grok Build, OpenCode, Antigravity, Pi, omp, fx, Hermes Agent, and Devin. If they’re installed and logged in, MonoCode can run them. Tabs are sessions. The composer is the input. MonoCode does not sell tokens.
+Works with your subscriptions on Claude Code, Codex, Cursor, Grok Build, OpenCode, Antigravity, Pi, omp, fx, Hermes Agent, and Devin. If they’re installed and logged in, AgentDeck can run them. Tabs are sessions. The composer is the input. AgentDeck does not sell tokens.
 
 ## Install
 
@@ -43,12 +43,12 @@ Install and sign in to at least one supported agent first. See [provider setup](
 
 | Platform | Native | Tauri |
 | --- | --- | --- |
-| macOS, Apple Silicon | [MonocodeNative_aarch64.dmg](https://github.com/hardbeat920/monocode/releases/download/native-v0.16.0-preview.14/MonocodeNative_0.16.0-preview.14_aarch64.dmg) | [MonoCode.dmg](https://dl.usemono.dev/MonoCode.dmg) |
-| macOS, Intel | [MonocodeNative_x64.dmg](https://github.com/hardbeat920/monocode/releases/download/native-v0.16.0-preview.14/MonocodeNative_0.16.0-preview.14_x64.dmg) | [MonoCode_x64.dmg](https://dl.usemono.dev/MonoCode_x64.dmg) |
-| Linux, x86_64 | [.deb, .rpm, or AppImage](https://github.com/hardbeat920/monocode/releases/tag/native-v0.16.0-preview.14) | [.deb, .rpm, or AppImage](https://github.com/hardbeat920/monocode/releases/latest) |
-| Windows, x86_64 | [Installer](https://github.com/hardbeat920/monocode/releases/download/native-v0.16.0-preview.14/MonocodeNative_0.16.0-preview.14_x64-setup.exe) | [Installer](https://github.com/hardbeat920/monocode/releases/latest) |
+| macOS, Apple Silicon | [AgentDeckNative_aarch64.dmg](https://github.com/aishwarya-sureshV/agentdeck/releases/download/native-v0.16.0-preview.14/AgentDeckNative_0.16.0-preview.14_aarch64.dmg) | [AgentDeck.dmg](https://dl.usemono.dev/AgentDeck.dmg) |
+| macOS, Intel | [AgentDeckNative_x64.dmg](https://github.com/aishwarya-sureshV/agentdeck/releases/download/native-v0.16.0-preview.14/AgentDeckNative_0.16.0-preview.14_x64.dmg) | [AgentDeck_x64.dmg](https://dl.usemono.dev/AgentDeck_x64.dmg) |
+| Linux, x86_64 | [.deb, .rpm, or AppImage](https://github.com/aishwarya-sureshV/agentdeck/releases/tag/native-v0.16.0-preview.14) | [.deb, .rpm, or AppImage](https://github.com/aishwarya-sureshV/agentdeck/releases/latest) |
+| Windows, x86_64 | [Installer](https://github.com/aishwarya-sureshV/agentdeck/releases/download/native-v0.16.0-preview.14/AgentDeckNative_0.16.0-preview.14_x64-setup.exe) | [Installer](https://github.com/aishwarya-sureshV/agentdeck/releases/latest) |
 
-On macOS, open the DMG and drag MonoCode to Applications. On Windows, run the installer. See [Linux setup](docs/install.md) for dependencies and package instructions.
+On macOS, open the DMG and drag AgentDeck to Applications. On Windows, run the installer. See [Linux setup](docs/install.md) for dependencies and package instructions.
 
 ## Get started
 
@@ -61,7 +61,7 @@ Open a project folder, choose an agent, and send a message. Each tab is a sessio
 
 Monos are experimental agents that work across your projects. They keep a memory and can run scheduled tasks you set up with them.
 
-MonoCode is still early. If something breaks, [report a bug](https://github.com/hardbeat920/monocode/issues).
+AgentDeck is still early. If something breaks, [report a bug](https://github.com/aishwarya-sureshV/agentdeck/issues).
 
 ## Guides
 
@@ -83,17 +83,17 @@ npm run tauri dev
 
 Small, focused contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-## Monocode Native preview
+## AgentDeck Native preview
 
 The Rust + GPUI app is an experimental preview. React/Tauri remains the
 production app.
 
 Download a packaged preview for macOS, Linux or Windows from the
-[releases page](https://github.com/hardbeat920/monocode/releases). See
+[releases page](https://github.com/aishwarya-sureshV/agentdeck/releases). See
 [known limitations](docs/native/parity.md) before testing.
 
-You can install it alongside MonoCode, but **the preview uses your existing
-MonoCode database and saves changes there**. Back up your data with the app
+You can install it alongside AgentDeck, but **the preview uses your existing
+AgentDeck database and saves changes there**. Back up your data with the app
 closed before testing, and avoid editing the same conversations in both apps
 at once.
 
@@ -101,11 +101,11 @@ To try GPUI from this checkout with Node.js 22+, Rust and Xcode on macOS:
 
 ```sh
 npm run native:dev     # launch with a separate development database
-npm run native:build   # create an optimized app using installed MonoCode data
+npm run native:build   # create an optimized app using installed AgentDeck data
 ```
 
 Type `r` then Enter in the development terminal to rebuild and restart; there is
-no hot reload. The release app saves changes to your installed MonoCode data.
+no hot reload. The release app saves changes to your installed AgentDeck data.
 See the [native guide](docs/native/README.md) for prerequisites, build output,
 checks and preview limitations.
 
@@ -124,9 +124,9 @@ See [CUSTOMIZING.md](CUSTOMIZING.md) for how to apply them.
 
 ## Contributors
 
-Thanks to everyone who contributes to MonoCode!
+Thanks to everyone who contributes to AgentDeck!
 
-[![MonoCode contributors](https://contrib.rocks/image?repo=hardbeat920/monocode)](https://github.com/hardbeat920/monocode/graphs/contributors)
+[![AgentDeck contributors](https://contrib.rocks/image?repo=aishwarya-sureshV/agentdeck)](https://github.com/aishwarya-sureshV/agentdeck/graphs/contributors)
 
 Contributor image by [contrib.rocks](https://contrib.rocks).
 

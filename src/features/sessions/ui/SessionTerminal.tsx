@@ -80,7 +80,7 @@ export function SessionTerminal({
         {installed === null ? null : installed.length === 0 ? (
           <div className="max-w-xs text-center text-xs leading-5 text-content/50">
             No agents found on your PATH. Install one, or add its command to
-            ~/.config/monocode/agents.json.
+            ~/.config/agentdeck/agents.json.
           </div>
         ) : (
           <AgentPicker agents={installed} project={cwd} onPick={choose} />

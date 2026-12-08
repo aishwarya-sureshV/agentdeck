@@ -66,4 +66,4 @@ For implementation and debugging tasks:
   Maximum 500 words. Do not explain unrelated architecture to the root agent.
 
 # Local patches
-- After updating pi, pi extensions or monocode, reapply local patches: follow `~/Documents/agentdeck/docs/LOCAL-PATCHES.md` (runs `node ~/Documents/agentdeck/scripts/pi-patches/apply.mjs`).
+- After updating pi, pi extensions or agentdeck, reapply local patches: follow `~/Documents/agentdeck/docs/LOCAL-PATCHES.md` (runs `node ~/Documents/agentdeck/scripts/pi-patches/apply.mjs`).

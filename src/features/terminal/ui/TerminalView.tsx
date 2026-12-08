@@ -148,8 +148,8 @@ function terminalFont(): string {
  * views' teardowns, or it spawns early and the late kill blanks the pane.
  */
 const stoppingPtys: Map<string, Promise<void>> = ((
-  globalThis as { __monocodeStoppingPtys?: Map<string, Promise<void>> }
-).__monocodeStoppingPtys ??= new Map());
+  globalThis as { __agentdeckStoppingPtys?: Map<string, Promise<void>> }
+).__agentdeckStoppingPtys ??= new Map());
 
 function oscColors() {
   const light = isLightScheme();
@@ -499,7 +499,7 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
       cancelAnimationFrame(frame);
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
-      outer.classList.remove("monocode-terminal--alt-screen");
+      outer.classList.remove("agentdeck-terminal--alt-screen");
       applySizeRef.current = () => {};
       host.removeEventListener("gesturestart", onGestureStart);
       host.removeEventListener("gesturechange", onGestureChange);
@@ -592,12 +592,12 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
     <div
       ref={outerRef}
       // iTerm's default window margins: 5pt at the sides, 2pt top and bottom.
-      className="monocode-terminal flex h-full w-full min-h-0 min-w-0 flex-col px-[5px] py-[2px]"
+      className="agentdeck-terminal flex h-full w-full min-h-0 min-w-0 flex-col px-[5px] py-[2px]"
       onMouseDown={() => termRef.current?.focus()}
     >
       <div
         ref={hostRef}
-        className="monocode-terminal-host min-h-0 min-w-0 flex-1 overflow-hidden"
+        className="agentdeck-terminal-host min-h-0 min-w-0 flex-1 overflow-hidden"
       />
     </div>
   );

@@ -67,5 +67,5 @@ if ((${#TODO[@]})); then
   printf '  - %s\n' "${TODO[@]}"
 fi
 echo "== For the human: sign in to each agent once: pi (then /login), claude, codex."
-echo "== Start the app: cd \"$REPO\" && npx tauri dev --config '{\"identifier\":\"com.monocode.iterm-dev\",\"productName\":\"MonoCode iTerm Dev\"}'"
+echo "== Start the app: cd \"$REPO\" && npx tauri dev --config '{\"identifier\":\"com.agentdeck.iterm-dev\",\"productName\":\"AgentDeck iTerm Dev\"}'"
 ((${#TODO[@]})) && exit 1 || exit 0

@@ -7,10 +7,12 @@ agents; this file is their map. Patch reapply steps: `docs/LOCAL-PATCHES.md`.
 
 - Local checkout: `~/Documents/agentdeck`. Open coding agents here to work on AgentDeck.
 - `origin` = https://github.com/aishwarya-sureshV/agentdeck (push here, `main`). **Public.**
-- `upstream` = https://github.com/hardbeat920/monocode (pull only, never push).
-- Code identifiers stay `monocode` (storage keys, `~/.config/monocode`, crate
-  names). Renaming them would break saved settings and turn every upstream
-  merge into conflicts. Only the product name (`AgentDeck`) and folder differ.
+- `upstream` = https://github.com/hardbeat920/monocode (read only, never push).
+- AgentDeck is a full fork: everything is named `agentdeck` (crates, storage
+  keys, `~/.config/agentdeck`, app id `com.agentdeck.desktop`), the Rust app
+  lives in `src/tauri/`, and MonoCode's native GPUI app was deleted. Upstream
+  is never merged; its commits are ported one by one (below).
+- Run the app: `npx tauri dev` from the repo root.
 
 ## New machine (agent: do all of this)
 
@@ -34,24 +36,27 @@ The owner will clone this repo and ask you to set it up. Do it end to end:
 If the owner already has settings on that machine and wants theirs replaced,
 run `bash scripts/setup-machine.sh --force` (old files kept as `*.pre-agentdeck`).
 
-What `machine-setup/home/` holds: `~/.config/monocode` (agents, terminal theme),
+What `machine-setup/home/` holds: `~/.config/agentdeck` (agents, terminal theme),
 `~/.pi/agent` (settings, models, open-tui, themes, extensions, skills, agents,
 AGENTS.md), and the global `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`.
 Never put secrets there (the repo is public): no `auth.json`, sessions, API
 keys or tokens. When the owner changes one of those settings on their main
 Mac, copy the file into `machine-setup/home/` at the same path and commit.
 
-## Pull a MonoCode update into AgentDeck
+## Port a MonoCode update into AgentDeck
 
 1. Clean tree first: commit or stash local work.
-2. `git fetch upstream && git merge upstream/main` (merge, never rebase: rebasing
-   rewrites the commits already pushed to `origin`).
-3. Conflicts: keep the owner's changes (`git log upstream/main..main` lists
-   them) unless upstream now does the same thing. Then check every behaviour
-   listed in `docs/LOCAL-PATCHES.md` § monocode.
-4. `npm install` (dependencies may have changed), then the checks in `AGENTS.md`.
-5. `git push origin main`.
-6. Restart the running dev app.
+2. `bash scripts/port-upstream.sh`. It applies each new upstream commit with
+   `git am`, translating `src-tauri` → `src/tauri` and `monocode` → `agentdeck`
+   (`scripts/upstream-rename.pl`), skips files of the deleted native app, and
+   records progress in `scripts/UPSTREAM_PORTED`.
+3. On a conflict it stops. Resolve it keeping the owner's changes unless
+   upstream now does the same thing, `git am --continue`, write that commit's
+   upstream sha into `scripts/UPSTREAM_PORTED` and amend, then rerun the script.
+   A commit that only touches the native app: `git am --skip`, record its sha.
+4. Check every behaviour listed in `docs/LOCAL-PATCHES.md` § monocode, then
+   `npm install` and the checks in `AGENTS.md`.
+5. `git push origin main` and restart the running dev app.
 
 ## Update pi or pi extensions
 

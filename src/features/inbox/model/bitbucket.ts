@@ -19,7 +19,7 @@ export type BitbucketStatus = {
 };
 
 export const BITBUCKET_CLOUD_URL = "https://bitbucket.org";
-export const BITBUCKET_CHANGE_EVENT = "monocode:bitbucket-change";
+export const BITBUCKET_CHANGE_EVENT = "agentdeck:bitbucket-change";
 
 const repoByPath = new Map<string, string>();
 const detailsByKey = new Map<string, GitlabWorkItemDetails>();

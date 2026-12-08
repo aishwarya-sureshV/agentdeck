@@ -123,16 +123,16 @@ pub fn dispatch(app: &AppHandle, id: &str) {
             let _ = open::that("https://usemono.dev");
         }
         "help_github" => {
-            let _ = open::that("https://github.com/hardbeat920/monocode");
+            let _ = open::that("https://github.com/aishwarya-sureshV/agentdeck");
         }
         "help_report_bug" => {
             let _ = open::that(
-                "https://github.com/hardbeat920/monocode/issues/new?template=bug_report.yml",
+                "https://github.com/aishwarya-sureshV/agentdeck/issues/new?template=bug_report.yml",
             );
         }
         "help_request_feature" => {
             let _ = open::that(
-                "https://github.com/hardbeat920/monocode/issues/new?template=feature_request.yml",
+                "https://github.com/aishwarya-sureshV/agentdeck/issues/new?template=feature_request.yml",
             );
         }
         "new_window" => {
@@ -513,10 +513,10 @@ fn build(
 
     #[cfg(target_os = "macos")]
     {
-        let quit = MenuItemBuilder::with_id("quit", "Quit MonoCode")
+        let quit = MenuItemBuilder::with_id("quit", "Quit AgentDeck")
             .accelerator("CmdOrCtrl+Q")
             .build(app)?;
-        let app_menu = SubmenuBuilder::new(app, "MonoCode")
+        let app_menu = SubmenuBuilder::new(app, "AgentDeck")
             .about(Some(AboutMetadata::default()))
             .separator()
             .item(&open_settings)
@@ -534,7 +534,7 @@ fn build(
             .minimize()
             .maximize()
             .build()?;
-        let website = MenuItemBuilder::with_id("help_website", "MonoCode Website").build(app)?;
+        let website = MenuItemBuilder::with_id("help_website", "AgentDeck Website").build(app)?;
         let github = MenuItemBuilder::with_id("help_github", "View on GitHub").build(app)?;
         let report_bug = MenuItemBuilder::with_id("help_report_bug", "Report a Bug…").build(app)?;
         let request_feature =

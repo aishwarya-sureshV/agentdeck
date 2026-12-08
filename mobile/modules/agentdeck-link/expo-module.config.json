@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["AgentDeckLinkModule"] },
+  "android": { "modules": ["expo.modules.agentdecklink.AgentDeckLinkModule"] }
+}

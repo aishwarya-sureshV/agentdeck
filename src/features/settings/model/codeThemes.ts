@@ -29,7 +29,7 @@ export const CODE_THEMES: readonly CodeTheme[] = [
 ];
 
 export const CODE_THEME_DEFAULT: CodeThemeId = "intellij";
-const KEY = "monocode.codeTheme";
+const KEY = "agentdeck.codeTheme";
 
 export function isCodeThemeId(value: unknown): value is CodeThemeId {
   return CODE_THEMES.some((theme) => theme.id === value);

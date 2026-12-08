@@ -115,9 +115,9 @@ export function resolveInboxSource(
   return visible.includes(source) ? source : (visible[0] ?? "github");
 }
 
-const FILTERS_KEY = "monocode.inboxFilters";
-const SOURCE_KEY = "monocode.inboxSource";
-const CONNECTIONS_KEY = "monocode.inboxConnections";
+const FILTERS_KEY = "agentdeck.inboxFilters";
+const SOURCE_KEY = "agentdeck.inboxSource";
+const CONNECTIONS_KEY = "agentdeck.inboxConnections";
 
 const UNKNOWN_CONNECTIONS: InboxSourceConnections = {
   github: null,

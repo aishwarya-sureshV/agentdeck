@@ -1,9 +1,9 @@
 import ExpoModulesCore
-import MonocodeLinkCore
+import AgentDeckLinkCore
 
-public class MonocodeLinkModule: Module {
+public class AgentDeckLinkModule: Module {
   public func definition() -> ModuleDefinition {
-    Name("MonocodeLink")
+    Name("AgentDeckLink")
     Constant("nativeTranscriptVersion") { 1 }
     Constant("typingPostureVersion") { 1 }
     View(NativeTranscriptView.self) {
@@ -41,10 +41,10 @@ public class MonocodeLinkModule: Module {
     }.runOnQueue(.main)
     AsyncFunction("execute") { (input: String) -> String in
       return input.withCString { pointer in
-        guard let output = monocode_link_call(pointer) else {
+        guard let output = agentdeck_link_call(pointer) else {
           return "{\"ok\":false,\"error\":\"Native connection failed\"}"
         }
-        defer { monocode_link_free(output) }
+        defer { agentdeck_link_free(output) }
         return String(cString: output)
       }
     }.runOnQueue(.global(qos: .userInitiated))

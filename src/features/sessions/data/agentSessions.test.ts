@@ -18,7 +18,7 @@ describe("planImports", () => {
     expect(waiting).toEqual([]);
   });
 
-  it("imports sessions started outside Monocode under their own id", () => {
+  it("imports sessions started outside AgentDeck under their own id", () => {
     const waiting: PendingTerminal[] = [{ sessionId: "tab", harness: "pi", cwd: "/p", startedAt: 1000 }];
     const plan = planImports([at("claude", "c1", 1100)], new Set(), waiting, "/p");
     expect(plan.map((p) => p.rowId)).toEqual(["c1"]);

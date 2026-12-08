@@ -21,7 +21,7 @@ pi also ships its own `openai-codex` provider with the same model names: those r
 
 ### AgentDeck
 
-Add an agent to `~/.config/monocode/agents.json`:
+Add an agent to `~/.config/agentdeck/agents.json`:
 
 ```json
 "pi-codex": { "new": "pi --model codex/gpt-6.2-sol", "resume": "pi --session {id}" }

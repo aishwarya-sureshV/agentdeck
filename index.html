@@ -3,18 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" href="/monocode.png" />
-    <title>MonoCode</title>
+    <link rel="icon" href="/agentdeck.png" />
+    <title>AgentDeck</title>
     <script>
+      // One-time carry-over of settings saved under the old MonoCode names.
+      // ponytail: drop once no install predates the rename.
+      try {
+        for (var i = localStorage.length - 1; i >= 0; i--) {
+          var key = localStorage.key(i);
+          if (!key || key.indexOf("monocode") !== 0) continue;
+          var next = "agentdeck" + key.slice(8);
+          if (localStorage.getItem(next) === null) {
+            localStorage.setItem(next, localStorage.getItem(key));
+          }
+        }
+      } catch (e) {}
       (function () {
         try {
           var root = document.documentElement;
-          var hue = localStorage.getItem("monocode.themeHue");
-          var sat = localStorage.getItem("monocode.themeSaturation");
+          var hue = localStorage.getItem("agentdeck.themeHue");
+          var sat = localStorage.getItem("agentdeck.themeSaturation");
           var darkLightness = localStorage.getItem(
-            "monocode.themeDarkLightness",
+            "agentdeck.themeDarkLightness",
           );
-          var opacity = localStorage.getItem("monocode.sidebarOpacity");
+          var opacity = localStorage.getItem("agentdeck.sidebarOpacity");
           if (hue != null) {
             var h = Math.max(0, Math.min(360, Number(hue) || 0));
             root.style.setProperty("--theme-hue", String(h));
@@ -31,7 +43,7 @@
             var o = Math.max(0.15, Math.min(1, Number(opacity) || 0.85));
             root.style.setProperty("--sidebar-opacity", String(o));
           }
-          var scheme = localStorage.getItem("monocode.colorScheme");
+          var scheme = localStorage.getItem("agentdeck.colorScheme");
           if (scheme === "system") {
             scheme = window.matchMedia("(prefers-color-scheme: light)").matches
               ? "light"
@@ -40,7 +52,7 @@
           if (scheme === "light") {
             root.classList.add("theme-light");
           }
-          var bodyGlass = localStorage.getItem("monocode.bodyGlass");
+          var bodyGlass = localStorage.getItem("agentdeck.bodyGlass");
           if (bodyGlass == null || bodyGlass === "1" || bodyGlass === "true") {
             root.classList.add("glass-body");
           }
@@ -103,7 +115,7 @@
   </head>
   <body>
     <div id="boot-splash" aria-hidden="true">
-      <img src="/monocode.png" alt="" />
+      <img src="/agentdeck.png" alt="" />
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

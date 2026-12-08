@@ -3,7 +3,7 @@
 import base64, json, os, shutil, sys
 
 OUT = sys.argv[1]
-XTERM = os.path.expanduser("~/Documents/monocode/node_modules/@xterm/xterm")
+XTERM = os.path.expanduser("~/Documents/agentdeck/node_modules/@xterm/xterm")
 shutil.copy(os.path.join(XTERM, "lib/xterm.js"), os.path.join(OUT, "xterm.js"))
 shutil.copy(os.path.join(XTERM, "css/xterm.css"), os.path.join(OUT, "xterm.css"))
 rec = base64.b64encode(open(os.path.join(OUT, "rec.bin"), "rb").read()).decode()

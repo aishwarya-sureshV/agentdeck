@@ -40,11 +40,11 @@ unbundled `dist/` files. If their behaviour is missing in pi, port them into
 
 ## When you update monocode
 
-This repo is a fork: `origin` = the owner's repo, `upstream` = monocode.
+This repo is a full fork: `origin` = the owner's repo, `upstream` = monocode.
 
-1. `git fetch upstream` and merge `upstream/main` into `main`.
-2. Keep every local change. `git log upstream/main..main` lists them; resolve
-   conflicts in their favour unless upstream now does the same thing.
+1. `bash scripts/port-upstream.sh` (details: `docs/AGENTDECK-SETUP.md`).
+2. Keep every local change; resolve conflicts in their favour unless upstream
+   now does the same thing.
 3. Check the local behaviours still work, including:
    - Terminal bold colour is Heliotrope `#b98cf5` (`src/tauri/defaults/terminal-theme.json`, `"bold"`).
    - `.html` files in commit and PR diffs have a Preview / Source toggle

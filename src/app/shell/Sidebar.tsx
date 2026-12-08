@@ -761,11 +761,11 @@ function SidebarComponent({
   );
   // The Workspace section folds away its search row and session list.
   const [workspaceCollapsed, setWorkspaceCollapsed] = useState(
-    () => localStorage.getItem("monocode.workspaceCollapsed") === "1",
+    () => localStorage.getItem("agentdeck.workspaceCollapsed") === "1",
   );
   const toggleWorkspaceCollapsed = () =>
     setWorkspaceCollapsed((was) => {
-      localStorage.setItem("monocode.workspaceCollapsed", was ? "0" : "1");
+      localStorage.setItem("agentdeck.workspaceCollapsed", was ? "0" : "1");
       return !was;
     });
   const [filterMenu, setFilterMenu] = useState<{ x: number; y: number } | null>(
@@ -1586,8 +1586,8 @@ function SidebarComponent({
               },
               {
                 kind: "item" as const,
-                id: "copy-monocode-session-id",
-                label: "MonoCode session ID",
+                id: "copy-agentdeck-session-id",
+                label: "AgentDeck session ID",
               },
             ],
           },
@@ -1740,7 +1740,7 @@ function SidebarComponent({
       setRenamingSessionId(sessionId);
       return;
     }
-    if (id === "copy-harness-session-id" || id === "copy-monocode-session-id") {
+    if (id === "copy-harness-session-id" || id === "copy-agentdeck-session-id") {
       const value =
         id === "copy-harness-session-id" ? providerSessionId : sessionId;
       if (value) {

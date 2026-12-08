@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { newSession, type HarnessId, type Session } from "../model/session";
 import { upsertSession, type SessionSummary } from "./sessionStore";
 
-/** Agents whose own session files Monocode reads (see agent_sessions.rs). */
+/** Agents whose own session files AgentDeck reads (see agent_sessions.rs). */
 export const DISCOVERED_AGENTS: readonly HarnessId[] = ["claude", "codex", "pi"];
 
 export type AgentSession = {
@@ -13,7 +13,7 @@ export type AgentSession = {
   updatedAt: number;
 };
 
-/** A terminal Monocode started a new agent in, waiting for its transcript. */
+/** A terminal AgentDeck started a new agent in, waiting for its transcript. */
 export type PendingTerminal = {
   sessionId: string;
   harness: HarnessId;
@@ -25,7 +25,7 @@ export function agentSessions(cwd: string): Promise<AgentSession[]> {
   return invoke<AgentSession[]>("agent_sessions", { cwd });
 }
 
-/** Shell line for a session's agent, from `~/.config/monocode/agents.json`. */
+/** Shell line for a session's agent, from `~/.config/agentdeck/agents.json`. */
 export function agentCommand(
   harness: HarnessId,
   resumeId?: string,
@@ -70,7 +70,7 @@ export function planImports(
   return plan;
 }
 
-const IMPORTED_KEY = "monocode.agentSessionsImported";
+const IMPORTED_KEY = "agentdeck.agentSessionsImported";
 
 function importedIds(): Set<string> {
   try {

@@ -1,11 +1,11 @@
 //! The command each session's embedded terminal runs, per agent, from the
-//! editable `~/.config/monocode/agents.json`.
+//! editable `~/.config/agentdeck/agents.json`.
 
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 
 fn config_path() -> Option<PathBuf> {
-    Some(PathBuf::from(crate::dirs_home()?).join(".config/monocode/agents.json"))
+    Some(PathBuf::from(crate::dirs_home()?).join(".config/agentdeck/agents.json"))
 }
 
 /// `{id}` = the agent's own session id, for `resume`.
@@ -23,7 +23,7 @@ fn default_agents() -> Value {
     })
 }
 
-/// Reads `~/.config/monocode/agents.json`, writing the defaults on first use.
+/// Reads `~/.config/agentdeck/agents.json`, writing the defaults on first use.
 fn agents() -> Map<String, Value> {
     let defaults = default_agents();
     let Some(path) = config_path() else {

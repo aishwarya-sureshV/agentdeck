@@ -13,7 +13,7 @@ npx playwright test tests/browser/sidebar-b.spec.ts --project=chromium
 | Handoff section | Where |
 | --- | --- |
 | 1. Shell: one column, card, bottom bar | `src/app/shell/Sidebar.tsx:1028` (`stacked`), `ProjectRail.tsx:150` (`column`), `ProjectRail.tsx:1326` (`RailBottomBar`), `RailAction.tsx:14` (`stacked` rows) |
-| 2. Card header: logo, name, provider chip, Go to File, collapse, working copy | `Sidebar.tsx:2471` (`projectCardHeader`), `Sidebar.tsx:2453` (collapse, persisted as `monocode.workspaceCollapsed`); host from the remote in `src/features/source-control/model/codeHost.ts` and `hooks/useCodeHost.ts` |
+| 2. Card header: logo, name, provider chip, Go to File, collapse, working copy | `Sidebar.tsx:2471` (`projectCardHeader`), `Sidebar.tsx:2453` (collapse, persisted as `agentdeck.workspaceCollapsed`); host from the remote in `src/features/source-control/model/codeHost.ts` and `hooks/useCodeHost.ts` |
 | 3. Tabs Sessions · Files · Changes | `Sidebar.tsx` (tab label "Files", no diff stat in B) |
 | 4. Changes: Commits by day and Pull requests under the working changes | `src/features/source-control/ui/ProjectHistoryLists.tsx:113` (`CommitsSection`), `:273` (`PullRequestsSection`); `src/features/inbox/model/inboxRailList.ts`; Rust `git_commit_stats` / `git_remote_urls` in `src/tauri/src/fs.rs:968,976` |
 | 5. Commit in the main view | `src/features/source-control/ui/CommitDiff.tsx:350` (`CommitHeader`: identity row, title, meta, Revert / Copy hash / Open in host, Summary · Code, Hunks / Full file), `:550` (`CommitSummary`); Code tab uses the read-only `ChangeList` tree beside `UnifiedDiffView`; `git_revert_commit` in `fs.rs:1244` |
@@ -145,7 +145,7 @@ which a real non-repo folder can't have.
 Run a separate QA copy so the everyday dev app and its data are untouched:
 
 ```bash
-CARGO_TARGET_DIR=/tmp/monocode-qa-target npx tauri dev --config '{"identifier":"com.monocode.qa","productName":"MonoCode QA","build":{"devUrl":"http://localhost:1421","beforeDevCommand":"npx vite --port 1421 --strictPort"}}'
+CARGO_TARGET_DIR=/tmp/agentdeck-qa-target npx tauri dev --config '{"identifier":"com.agentdeck.qa","productName":"AgentDeck QA","build":{"devUrl":"http://localhost:1421","beforeDevCommand":"npx vite --port 1421 --strictPort"}}'
 ```
 
 Make a throwaway repo with a bare remote:

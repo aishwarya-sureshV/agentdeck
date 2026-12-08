@@ -123,7 +123,7 @@ fn from_profile(profile: &Dictionary) -> ItermProfile {
     }
 }
 
-/// `~/.config/monocode/terminal-theme.json` wins over the iTerm profile:
+/// `~/.config/agentdeck/terminal-theme.json` wins over the iTerm profile:
 /// `fontFamily`, `fontSize`, and any xterm theme color (`background`,
 /// `foreground`, `red`, `brightBlue`…), applied in light and dark mode.
 fn apply_overrides(mut profile: ItermProfile, overrides: &serde_json::Value) -> ItermProfile {
@@ -155,7 +155,7 @@ const THEME_KEYS: [&str; 23] = [
 #[tauri::command]
 pub fn iterm_profile() -> Option<ItermProfile> {
     let home = std::path::PathBuf::from(crate::dirs_home()?);
-    let overrides = std::fs::read_to_string(home.join(".config/monocode/terminal-theme.json"))
+    let overrides = std::fs::read_to_string(home.join(".config/agentdeck/terminal-theme.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
     let profile = read_iterm(&home).unwrap_or_else(|| from_profile(&Dictionary::new()));

@@ -69,7 +69,7 @@ mod windows;
 mod worktree_lifecycle;
 mod worktrees;
 
-// Phase 1 seam: spawn / kill harness children per MonoCode thread.
+// Phase 1 seam: spawn / kill harness children per AgentDeck thread.
 // Adapters own the protocol; this host only supervises processes.
 
 /// Project directory for new sessions — prefer cwd, else home.
@@ -401,8 +401,8 @@ pub fn run() {
             fs::git_pr_status,
             fs::git_pr_create,
             fs::git_github_status,
-            fs::github_monocode_star_status,
-            fs::github_star_monocode,
+            fs::github_agentdeck_star_status,
+            fs::github_star_agentdeck,
             fs::git_github_repo,
             fs::git_github_repositories,
             fs::git_github_work_item,
@@ -676,7 +676,7 @@ pub fn run() {
             project_logo::forget_logo_file,
         ])
         .build(context)
-        .expect("error while building MonoCode");
+        .expect("error while building AgentDeck");
 
     app.run(|handle, event| match event {
         #[cfg(target_os = "macos")]

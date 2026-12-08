@@ -174,7 +174,7 @@ type ProjectCardActions = {
 };
 const ProjectCardActionsContext = createContext<ProjectCardActions | null>(null);
 
-const EXPANDED_PROJECTS_KEY = "monocode.expandedProjects";
+const EXPANDED_PROJECTS_KEY = "agentdeck.expandedProjects";
 function loadExpandedProjects(): string[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(EXPANDED_PROJECTS_KEY) ?? "[]");

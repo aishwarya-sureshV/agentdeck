@@ -58,8 +58,8 @@ test("shell: column, card, tabs and bottom bar", async ({ page }) => {
 });
 
 for (const [name, storage] of [
-  ["02-light", { "monocode.colorScheme": "system" }],
-  ["03-workspace-theme-harbor", { "monocode.workspaceTheme": "harbor" }],
+  ["02-light", { "agentdeck.colorScheme": "system" }],
+  ["03-workspace-theme-harbor", { "agentdeck.workspaceTheme": "harbor" }],
 ] as const) {
   test(`theme: ${name}`, async ({ page }) => {
     if (name === "02-light") await page.emulateMedia({ colorScheme: "light" });
@@ -80,7 +80,7 @@ for (const [name, storage] of [
 
 // Inset ("Focused") keeps its own sidebar; B only replaces the classic rail.
 test("inset layout is unchanged", async ({ page }) => {
-  await open(page, "", { "monocode.insetLayout": "1" });
+  await open(page, "", { "agentdeck.insetLayout": "1" });
   await expect(page.getByRole("tab", { name: "Sessions" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Collapse project" })).toHaveCount(0);
   await expectNoSidewaysOverflow(page);

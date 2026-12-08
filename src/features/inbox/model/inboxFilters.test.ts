@@ -698,7 +698,7 @@ function mockLocalStorage() {
 }
 
 describe("inbox connection cache", () => {
-  const KEY = "monocode.inboxConnections";
+  const KEY = "agentdeck.inboxConnections";
   beforeEach(mockLocalStorage);
 
   it("round-trips the last known connect state", () => {

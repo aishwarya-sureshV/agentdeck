@@ -119,7 +119,7 @@ export function AgentPicker({
             </button>
           ))}
           <div className="mx-2 mt-1.5 border-t border-content/[0.07] pt-2 pb-1 text-[10px] leading-4 text-content/35">
-            Commands live in ~/.config/monocode/agents.json
+            Commands live in ~/.config/agentdeck/agents.json
           </div>
         </Popover>
       ) : null}

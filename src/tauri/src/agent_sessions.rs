@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn finds_each_agents_sessions_for_the_project_only() {
-        let home = std::env::temp_dir().join(format!("monocode-agents-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("agentdeck-agents-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         write(
             home.join(".claude/projects/-w-my-app/c1.jsonl"),

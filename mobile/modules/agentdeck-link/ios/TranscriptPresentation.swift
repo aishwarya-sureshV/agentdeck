@@ -146,7 +146,7 @@ enum TranscriptTypography {
         if let name = TranscriptArtwork.inlineFileName(value) {
           if style.fileLinks {
             attributes[.link] =
-              "monocode-file:" + value.trimmingCharacters(in: .whitespacesAndNewlines)
+              "agentdeck-file:" + value.trimmingCharacters(in: .whitespacesAndNewlines)
             attributes[.foregroundColor] = UIColor.transcriptHex(style.fileRef)
           }
           let icon = TranscriptInlineIcon(
