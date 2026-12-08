@@ -3070,12 +3070,11 @@ function Workspace({
     [appendTab, sessionDefaults?.runtimeMode],
   );
 
-  const onNew = useCallback(() => {
+  const newSessionIn = useCallback((cwd: string) => {
     setSearchViewOpen(false);
     setInboxViewOpen(false);
     setNotesViewOpen(false);
     setAutomationsViewOpen(false);
-    const cwd = sidebarCwd;
     const session = newWorkspaceSession(cwd, sessionDefaults?.runtimeMode);
     const tab = newTab(session.id);
     setSessions((prev) => [...prev, session]);
@@ -3083,7 +3082,8 @@ function Workspace({
     setActiveTabId(tab.id);
     setComposerFocused(true);
     return session.id;
-  }, [appendTab, sessionDefaults?.runtimeMode, sidebarCwd]);
+  }, [appendTab, sessionDefaults?.runtimeMode]);
+  const onNew = useCallback(() => newSessionIn(sidebarCwd), [newSessionIn, sidebarCwd]);
 
   const onSelectRemoteSession = useCallback(
     (project: string, remoteSessionId: string) => {
@@ -14238,7 +14238,7 @@ function Workspace({
       onOpenInboxItem={onOpenLinkedWorkItem}
       onOpenNotes={notesEnabled ? onOpenNotes : undefined}
       onOpenAutomations={onOpenAutomations}
-      onGoToFile={onGoToFile}
+      onNewInProject={newSessionIn}
       searchActive={searchViewOpen}
       inboxActive={inboxViewOpen}
       notesActive={notesViewOpen}

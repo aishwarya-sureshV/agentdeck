@@ -20,17 +20,17 @@ function piDist() {
 const PATCHES = [
   {
     name: "package-banner-at-start",
-    why: "The 'Package Updates Available' banner lands where the chat stood at startup, not after a turn.",
+    why: "The 'Package Updates Available' banner shows only in a brand-new session, at the top; never after a turn or on resume.",
     // Bundled code (what `pi` runs). The chunk filename changes per release, so find it by content.
     find: (dist) =>
       readdirSync(join(dist, "bundle/chunks"))
         .map((f) => join(dist, "bundle/chunks", f))
         .filter((f) => readFileSync(f, "utf8").includes("showPackageUpdateNotification(packages")),
-    done: "showPackageUpdateNotification(packages,startAt)",
+    done: "packageBannerFresh",
     edits: [
       [
         "this.checkForPackageUpdates().then(updates=>{updates.length>0&&this.showPackageUpdateNotification(updates)})",
-        "(startAt=>this.checkForPackageUpdates().then(updates=>{updates.length>0&&this.showPackageUpdateNotification(updates,startAt)}))(this.chatContainer.children.length)",
+        "((startAt,packageBannerFresh)=>this.checkForPackageUpdates().then(updates=>{updates.length>0&&packageBannerFresh&&this.showPackageUpdateNotification(updates,startAt)}))(this.chatContainer.children.length,!this.session?.state?.messages?.length)",
       ],
       [
         "showPackageUpdateNotification(packages){let updateInstruction=",

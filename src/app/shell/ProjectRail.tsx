@@ -15,6 +15,8 @@ import {
   Zap,
 } from "../../shared/ui/icons";
 import {
+  createContext,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -23,6 +25,10 @@ import {
   type MouseEvent,
 } from "react";
 import { useDragResize } from "../../shared/hooks/useDragResize";
+import {
+  listSessionsByProject,
+  type SessionSummary,
+} from "../../features/sessions/data/sessionStore";
 import { useLockOverscroll } from "../../shared/hooks/useLockOverscroll";
 import { useProjectDiffStats } from "../../features/source-control/hooks/useProjectDiffStats";
 import { useAnimatedReorder } from "../../shared/hooks/useAnimatedReorder";
@@ -152,7 +158,31 @@ type Props = {
    * to `RailBottomBar` under the card.
    */
   column?: boolean;
+  /** Layout B: + on another project's card starts a session there. */
+  onNewInProject?: (path: string) => void;
+  /** Layout B: opens a session listed in another project's expanded card. */
+  onOpenSession?: (sessionId: string) => void;
 };
+
+/** What other projects' cards can do in Layout B: start or open sessions there. */
+type ProjectCardActions = {
+  onNew: (path: string) => void;
+  onOpenSession: (sessionId: string) => void;
+  onSelectProject: (path: string) => void;
+  isExpanded: (path: string) => boolean;
+  toggleExpanded: (path: string) => void;
+};
+const ProjectCardActionsContext = createContext<ProjectCardActions | null>(null);
+
+const EXPANDED_PROJECTS_KEY = "monocode.expandedProjects";
+function loadExpandedProjects(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(EXPANDED_PROJECTS_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((p): p is string => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 export function ProjectRail({
   visible = true,
@@ -193,8 +223,35 @@ export function ProjectRail({
   onDismissUpdate,
   monos,
   column = false,
+  onNewInProject,
+  onOpenSession,
 }: Props) {
   const trafficLightsVisible = useTrafficLightsVisible();
+  const [expandedProjects, setExpandedProjects] = useState(loadExpandedProjects);
+  const cardActions = useMemo<ProjectCardActions | null>(
+    () =>
+      column && onNewInProject && onOpenSession
+        ? {
+            onNew: onNewInProject,
+            onOpenSession,
+            onSelectProject,
+            isExpanded: (path) => expandedProjects.some((p) => sameProjectPath(p, path)),
+            toggleExpanded: (path) =>
+              setExpandedProjects((current) => {
+                const next = current.some((p) => sameProjectPath(p, path))
+                  ? current.filter((p) => !sameProjectPath(p, path))
+                  : [...current, path];
+                try {
+                  localStorage.setItem(EXPANDED_PROJECTS_KEY, JSON.stringify(next));
+                } catch {
+                  // Not saved: the card still opens for this window.
+                }
+                return next;
+              }),
+          }
+        : null,
+    [column, expandedProjects, onNewInProject, onOpenSession, onSelectProject],
+  );
   const resize = useDragResize({
     min: sharedWidth?.min ?? PROJECT_RAIL_WIDTH_MIN,
     max:
@@ -391,6 +448,7 @@ export function ProjectRail({
     "y",
   );
   return (
+    <ProjectCardActionsContext.Provider value={cardActions}>
     <nav
       ref={resize.setPaneRef}
       aria-label="Projects"
@@ -646,6 +704,7 @@ export function ProjectRail({
         onDoubleClick={resize.onDoubleClick}
       />
     </nav>
+    </ProjectCardActionsContext.Provider>
   );
 }
 
@@ -972,6 +1031,8 @@ function ProjectCard({
   /** Layout B: another project, shown as a folded card. */
   folded?: boolean;
 }) {
+  const actions = useContext(ProjectCardActionsContext);
+  const expanded = actions?.isExpanded(item.path) ?? false;
   const fallbackName = basename(item.path);
   const key = projectKey(item.path);
   const seed = projectName(item.path);
@@ -1017,6 +1078,7 @@ function ProjectCard({
     : nameClassName;
 
   return (
+    <div className="flex flex-col">
     <div
       ref={(el) => sortable.setItemRef(item.path, el)}
       data-selected={selected || undefined}
@@ -1128,7 +1190,7 @@ function ProjectCard({
             />
           </span>
         ) : null}
-        {folded ? (
+        {folded && !actions ? (
           <ChevronRight
             aria-hidden
             className="size-3.5 shrink-0 text-content/45 group-hover:hidden group-has-[button:focus-visible]:hidden"
@@ -1136,6 +1198,41 @@ function ProjectCard({
           />
         ) : null}
       </button>
+      {actions ? (
+        <div data-no-drag className="flex shrink-0 items-center gap-0.5 pl-1">
+          <button
+            type="button"
+            title={`New session in ${name}`}
+            aria-label={`New session in ${name}`}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.onNew(item.path);
+            }}
+            className="grid size-6 place-items-center rounded-md text-content/55 hover:bg-content/8 hover:text-content"
+          >
+            <Plus className="size-3.5" strokeWidth={1.75} />
+          </button>
+          <button
+            type="button"
+            title={expanded ? `Collapse ${name}` : `Show ${name} sessions`}
+            aria-label={expanded ? `Collapse ${name}` : `Show ${name} sessions`}
+            aria-expanded={expanded}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.toggleExpanded(item.path);
+            }}
+            className="grid size-6 place-items-center rounded-md text-content/55 hover:bg-content/8 hover:text-content"
+          >
+            {expanded ? (
+              <ChevronDown className="size-3.5" strokeWidth={1.75} />
+            ) : (
+              <ChevronRight className="size-3.5" strokeWidth={1.75} />
+            )}
+          </button>
+        </div>
+      ) : null}
       <button
         type="button"
         data-no-drag
@@ -1152,7 +1249,7 @@ function ProjectCard({
             event.detail === 0 ? rect.bottom : event.clientY,
           );
         }}
-        className="absolute right-1 top-1/2 hidden size-6 -translate-y-1/2 place-items-center rounded-md text-content/55 hover:bg-content/8 hover:text-content group-hover:grid group-has-[button:focus-visible]:grid"
+        className={`absolute ${actions ? "right-[3.75rem]" : "right-1"} top-1/2 hidden size-6 -translate-y-1/2 place-items-center rounded-md text-content/55 hover:bg-content/8 hover:text-content group-hover:grid group-has-[button:focus-visible]:grid`}
       >
         <MoreHorizontal className="size-4" strokeWidth={1.75} />
       </button>
@@ -1175,7 +1272,72 @@ function ProjectCard({
         )}
       </button>
     </div>
+    {actions && expanded ? (
+      <ProjectSessionsPreview path={item.path} actions={actions} />
+    ) : null}
+    </div>
   );
+}
+
+const PREVIEW_SESSION_LIMIT = 8;
+
+/** Another project's recent sessions, listed under its expanded card. */
+function ProjectSessionsPreview({
+  path,
+  actions,
+}: {
+  path: string;
+  actions: ProjectCardActions;
+}) {
+  const [rows, setRows] = useState<SessionSummary[] | null>(null);
+  // ponytail: loaded when the card opens; reopen the card to refresh.
+  useEffect(() => {
+    let live = true;
+    listSessionsByProject(path)
+      .then((all) => live && setRows(visiblePreviewSessions(all)))
+      .catch(() => live && setRows([]));
+    return () => {
+      live = false;
+    };
+  }, [path]);
+  if (rows == null)
+    return <p className="px-4 py-1 text-[11px] text-content/40">Loading…</p>;
+  if (!rows.length)
+    return <p className="px-4 py-1 text-[11px] text-content/40">No sessions yet</p>;
+  return (
+    <ul className="flex flex-col gap-px py-1 pl-4">
+      {rows.slice(0, PREVIEW_SESSION_LIMIT).map((row) => (
+        <li key={row.id}>
+          <button
+            type="button"
+            onClick={() => actions.onOpenSession(row.id)}
+            className="flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[13px] text-content/80 hover:bg-content/8 hover:text-content"
+          >
+            <span className="min-w-0 flex-1 truncate">{row.title || "New session"}</span>
+            <span className="shrink-0 text-[11px] text-content/40">{row.model}</span>
+          </button>
+        </li>
+      ))}
+      {rows.length > PREVIEW_SESSION_LIMIT ? (
+        <li>
+          <button
+            type="button"
+            onClick={() => actions.onSelectProject(path)}
+            className="h-7 w-full rounded-md px-2 text-left text-[12px] text-content/50 hover:bg-content/8 hover:text-content"
+          >
+            Show all {rows.length}
+          </button>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+/** Sessions a person would pick from: not archived, hidden or orchestration workers; newest first. */
+export function visiblePreviewSessions(rows: SessionSummary[]): SessionSummary[] {
+  return rows
+    .filter((row) => !row.archived && !row.sidebarHidden && !row.orchestrationLeadId)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 function isBusyPath(path: string, busy: Set<string>): boolean {

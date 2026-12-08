@@ -386,7 +386,8 @@ type Props = {
   onOpenInboxItem?: (item: LinkedWorkItem, sessionId: string) => void;
   onOpenNotes?: () => void;
   onOpenAutomations?: () => void;
-  onGoToFile?: () => void;
+  /** Starts a session in another project's card (Layout B). */
+  onNewInProject?: (path: string) => void;
   searchActive?: boolean;
   inboxActive?: boolean;
   notesActive?: boolean;
@@ -501,7 +502,7 @@ function SidebarComponent({
   onOpenInboxItem,
   onOpenNotes,
   onOpenAutomations,
-  onGoToFile,
+  onNewInProject,
   searchActive = false,
   inboxActive = false,
   notesActive = false,
@@ -2509,7 +2510,7 @@ function SidebarComponent({
           </span>
         ) : null}
         <span className="min-w-0 flex-1" />
-        <WorkspaceTitleActions onSearch={onGoToFile} />
+        <WorkspaceTitleActions onNew={onNew} />
         {collapseCardButton}
       </div>
     </div>
@@ -2561,8 +2562,7 @@ function SidebarComponent({
           </span>
         )}
       </div>
-      {/* A new session is the + beside the sessions (inset: the title bar's). */}
-      <WorkspaceTitleActions onSearch={onGoToFile} />
+      <WorkspaceTitleActions onNew={onNew} />
       {headerProjectMenu.element}
     </div>
   );
@@ -2834,11 +2834,6 @@ function SidebarComponent({
             >
               <ListFilter className="size-3" strokeWidth={1.75} />
             </SessionsHeaderButton>
-            {onNew ? (
-              <SessionsHeaderButton label={`New session (${MOD}T)`} onClick={onNew}>
-                <Plus className="size-3.5" strokeWidth={1.75} />
-              </SessionsHeaderButton>
-            ) : null}
           </div>
         ) : null}
         <div
@@ -3479,6 +3474,8 @@ function SidebarComponent({
           onDismissUpdate={onDismissUpdate}
           monos={railMonos}
           column={stacked}
+          onNewInProject={onNewInProject}
+          onOpenSession={onSelectLocalSession}
         />
       ) : null}
     </>
@@ -4593,24 +4590,13 @@ function SidebarNavList({
   );
 }
 
-function WorkspaceTitleActions({
-  onSearch,
-  onNew,
-}: {
-  onSearch?: () => void;
-  onNew?: () => void;
-}) {
-  if (!onSearch && !onNew) return null;
+function WorkspaceTitleActions({ onNew }: { onNew?: () => void }) {
+  if (!onNew) return null;
   return (
     <div
       className="flex shrink-0 items-center gap-0.5"
       data-tauri-drag-region="false"
     >
-      {onSearch ? (
-        <IconButton label={`Go to File (${MOD}P)`} onClick={onSearch}>
-          <Search className="size-3.5" strokeWidth={1.75} />
-        </IconButton>
-      ) : null}
       {onNew ? (
         <IconButton label={`New session (${MOD}T)`} onClick={onNew}>
           <Plus className="size-3.5" strokeWidth={1.75} />

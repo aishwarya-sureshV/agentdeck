@@ -30,7 +30,7 @@ Facts that bite:
 
 | Patch | Behaviour | Where |
 |---|---|---|
-| `package-banner-at-start` | "Package Updates Available" shows at the top of a new session, never after a turn. The npm check is async and used to append the banner wherever the chat had got to; now it records `chatContainer.children.length` when the check starts and splices the banner in there. | `apply.mjs` |
+| `package-banner-at-start` | "Package Updates Available" shows only in a brand-new session, at the top: never after a turn, never when a session is resumed (`pi --session`, e.g. a session dragged into a pane). The npm check is async and used to append the banner wherever the chat had got to; now it records `chatContainer.children.length` when the check starts and splices the banner in there. | `apply.mjs` |
 | Claude-style UI | Tool-call headers, diff context lines, add/remove summary. | `~/.pi/patch-claude-style-ui.sh` (run by `apply.mjs`) |
 | Preview lines | Compact tool-preview line counts. | `~/.pi/patch-preview-lines.sh` (run by `apply.mjs`) |
 
