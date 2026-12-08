@@ -11,7 +11,7 @@ Covers `pi update`, `pi update --extensions`, `brew upgrade`, `npm i -g
 
 1. Do the update.
 2. Run `node scripts/pi-patches/apply.mjs` (from this repo; any cwd works if you
-   give the full path `~/Documents/monocode/scripts/pi-patches/apply.mjs`).
+   give the full path `~/Documents/agentdeck/scripts/pi-patches/apply.mjs`).
 3. Every line must say `ok` or `done`. Restart open pi sessions to load them.
 4. Any `FAIL` means pi's code moved. Do not skip it:
    - Find the new code by the behaviour described below (grep the bundle for the

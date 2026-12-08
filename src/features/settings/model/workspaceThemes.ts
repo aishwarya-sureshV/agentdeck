@@ -79,7 +79,7 @@ export const WORKSPACE_THEMES: readonly WorkspaceTheme[] = [
         tag: "#d5b778",
         number: "#2aacb8",
         comment: "#7a7e85",
-        property: "#c77dbb",
+        property: "#b98cf5",
         meta: "#b3ae60",
         invalid: "#f75464",
       },
