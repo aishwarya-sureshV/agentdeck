@@ -2232,16 +2232,19 @@ function SidebarComponent(props: Props) {
             if (sortable.consumeClick()) return;
             onTabPick(itemId);
           }}
-          className={`flex h-6 min-w-0 flex-1 items-center justify-center self-center px-2 text-[12px] leading-none ${
-            stacked ? "rounded-full" : "rounded-md"
-          } ${
-            active
-              ? stacked
-                ? "project-sheet-tab-active text-content"
-                : "bg-selection text-content"
-              : "text-content/50 hover:text-content/80"
+          className={`flex min-w-0 flex-1 items-center justify-center px-2 text-[12px] leading-none ${
+            stacked
+              ? `relative h-full ${active ? "font-semibold text-content" : "text-content/50 hover:text-content/80"}`
+              : `h-6 self-center rounded-md ${active ? "bg-selection text-content" : "text-content/50 hover:text-content/80"}`
           }`}
         >
+          {/* Layout B: the selected tab sits on a thin indicator, no fill. */}
+          {stacked && active ? (
+            <span
+              aria-hidden
+              className="absolute inset-x-[24%] -bottom-px h-0.5 rounded-full bg-content/80 shadow-[0_0_3px_rgb(255_255_255/0.12)]"
+            />
+          ) : null}
           {isChangesTab && hasChangeStats && !stacked ? (
             <DiffStat additions={changeAdditions} deletions={changeDeletions} />
           ) : (
@@ -2854,7 +2857,7 @@ function SidebarComponent(props: Props) {
               aria-label="Workspace"
               className={
                 stacked
-                  ? "project-sheet-tabs mx-2.5 mb-2 flex h-8 shrink-0 items-center gap-0.5 rounded-full p-[3px]"
+                  ? "mx-3 mb-1 flex h-8 shrink-0 items-stretch border-b border-content/8"
                   : "flex h-9 shrink-0 items-center gap-px border-b border-stroke px-2"
               }
             >

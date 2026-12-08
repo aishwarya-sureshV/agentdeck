@@ -732,7 +732,11 @@ function ChangedFiles({
                 void commit(false);
               }
             }}
-            className="max-h-40 w-full resize-none overflow-y-auto rounded-md bg-content/10 py-1 pr-8 pl-2 text-[13px] leading-5 text-content outline-none placeholder:text-content/35 disabled:opacity-40"
+            className={`max-h-40 w-full resize-none overflow-y-auto text-[13px] leading-5 text-content outline-none placeholder:text-content/35 disabled:opacity-40 ${
+              extra
+                ? "rounded-none border-b border-content/12 bg-transparent py-1.5 pr-7 pl-0.5 focus:border-content/30"
+                : "rounded-md bg-content/10 py-1 pr-8 pl-2"
+            }`}
           />
           <button
             type="button"
@@ -750,7 +754,11 @@ function ChangedFiles({
             onClick={() =>
               busy === "generate" ? cancelGenerate() : void generate()
             }
-            className="group absolute top-1 right-1 grid size-5 place-items-center rounded-md bg-content/10 text-content hover:bg-content/20 hover:text-content disabled:opacity-40"
+            className={`group absolute grid size-5 place-items-center rounded-md disabled:opacity-40 ${
+              extra
+                ? "top-1.5 right-0 text-violet-300/85 hover:bg-content/10"
+                : "top-1 right-1 bg-content/10 text-content hover:bg-content/20 hover:text-content"
+            }`}
           >
             {busy === "generate" ? (
               <>
@@ -768,16 +776,25 @@ function ChangedFiles({
             )}
           </button>
         </div>
-        <div ref={menuRef} className="relative mt-1.5 flex">
+        {/* Layout B: Commit, its options and Sync share one row of pills. */}
+        <div ref={menuRef} className={`relative flex ${extra ? "mt-2.5 gap-1.5" : "mt-1.5"}`}>
           <button
             type="button"
             disabled={!canCommit}
             onClick={() => void commit(false)}
-            className={`flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-l-md text-[12px] font-medium ${
-              canCommit
-                ? "bg-content text-background-base"
-                : "bg-content/40 text-background-base"
-            }`}
+            className={
+              extra
+                ? `flex h-[30px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border text-[12px] font-semibold ${
+                    canCommit
+                      ? "border-white/16 bg-white/12 text-content shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] hover:bg-white/16"
+                      : "border-white/8 bg-white/5 text-content/45"
+                  }`
+                : `flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-l-md text-[12px] font-medium ${
+                    canCommit
+                      ? "bg-content text-background-base"
+                      : "bg-content/40 text-background-base"
+                  }`
+            }
           >
             <Check className="size-3.5" strokeWidth={2} />
             {amend ? "Amend Commit" : "Commit"}
@@ -790,11 +807,15 @@ function ChangedFiles({
             aria-expanded={menuOpen}
             disabled={!canOpenMenu}
             onClick={() => setMenuOpen((open) => !open)}
-            className={`grid h-7 w-7 shrink-0 place-items-center rounded-r-md border-l border-background-base/10 ${
-              canCommit
-                ? "bg-content text-background-base hover:bg-content/80"
-                : "bg-content/40 text-background-base hover:bg-content"
-            } disabled:pointer-events-none aria-expanded:bg-content aria-expanded:text-background-base`}
+            className={
+              extra
+                ? "grid size-[30px] shrink-0 place-items-center rounded-full border border-white/10 text-content/60 hover:bg-white/8 hover:text-content disabled:pointer-events-none disabled:opacity-40 aria-expanded:bg-white/10 aria-expanded:text-content"
+                : `grid h-7 w-7 shrink-0 place-items-center rounded-r-md border-l border-background-base/10 ${
+                    canCommit
+                      ? "bg-content text-background-base hover:bg-content/80"
+                      : "bg-content/40 text-background-base hover:bg-content"
+                  } disabled:pointer-events-none aria-expanded:bg-content aria-expanded:text-background-base`
+            }
           >
             <ChevronDown className="size-3.5" strokeWidth={2} />
           </button>
@@ -842,8 +863,28 @@ function ChangedFiles({
               </button>
             </Popover>
           ) : null}
+        {extra && index ? (
+          <GitSyncActions
+            inline
+            index={index}
+            pr={pr}
+            busy={busy}
+            hasRemote={hasRemote}
+            hasOpenPr={hasOpenPr}
+            onDefault={onDefault}
+            canSync={canSync}
+            canPublish={canPublish}
+            canCreatePr={canCreatePr}
+            canViewPr={canViewPr}
+            onSync={() => void sync()}
+            onCreatePr={() => void createPr()}
+            onViewPr={() => {
+              if (pr?.url) void openUrl(pr.url);
+            }}
+          />
+        ) : null}
         </div>
-        {index ? (
+        {!extra && index ? (
           <GitSyncActions
             index={index}
             pr={pr}
@@ -1042,7 +1083,10 @@ export function GitSyncActions({
   onSync,
   onCreatePr,
   onViewPr,
+  inline = false,
 }: {
+  /** Layout B: compact pills in the Commit row instead of full-width buttons. */
+  inline?: boolean;
   index: GitDiffIndex;
   pr: GitPr | null;
   busy: string | null;
@@ -1086,6 +1130,70 @@ export function GitSyncActions({
   const showCreatePr = !hasOpenPr && !onDefault;
   const showViewPr = hasOpenPr;
   if (!canPublish && !canSync && !showCreatePr && !showViewPr) return null;
+
+  if (inline) {
+    const pill =
+      "flex h-[30px] shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-semibold tabular-nums disabled:opacity-40";
+    const amber = `${pill} border-amber-300/25 bg-amber-300/10 text-amber-300 hover:bg-amber-300/15`;
+    const neutral = `${pill} border-white/10 text-content/70 hover:bg-white/8 hover:text-content`;
+    return (
+      <>
+        {canPublish || canSync ? (
+          <button
+            type="button"
+            title={syncTitle}
+            aria-label={syncTitle}
+            disabled={!!busy}
+            onClick={onSync}
+            className={amber}
+          >
+            {canPublish ? (
+              syncing ? (
+                <Loader className="size-3 animate-spin" strokeWidth={2} />
+              ) : (
+                <CloudUpload className="size-3" strokeWidth={2} />
+              )
+            ) : (
+              <RefreshCw className={`size-3 ${syncing ? "animate-spin" : ""}`} strokeWidth={2} />
+            )}
+            {canPublish ? "Publish" : null}
+            {!canPublish && behind > 0 ? <span>↓{behind}</span> : null}
+            {!canPublish && ahead > 0 ? <span>↑{ahead}</span> : null}
+          </button>
+        ) : null}
+        {showCreatePr ? (
+          <button
+            type="button"
+            title={createTitle}
+            aria-label={createTitle}
+            disabled={!canCreatePr || !!busy}
+            onClick={onCreatePr}
+            className={neutral}
+          >
+            {busy === "pr" ? (
+              <Loader className="size-3 animate-spin" strokeWidth={2} />
+            ) : (
+              <GitPullRequest className="size-3" strokeWidth={2} />
+            )}
+            PR
+          </button>
+        ) : null}
+        {showViewPr ? (
+          <button
+            type="button"
+            title={viewTitle}
+            aria-label={viewTitle}
+            disabled={!canViewPr || !!busy}
+            onClick={onViewPr}
+            className={neutral}
+          >
+            <ExternalLink className="size-3" strokeWidth={2} />
+            {pr?.number ? `#${pr.number}` : "PR"}
+          </button>
+        ) : null}
+      </>
+    );
+  }
 
   return (
     <div className="mt-1.5 flex flex-col gap-1.5">

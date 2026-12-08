@@ -560,15 +560,6 @@ html.theme-light .project-sheet::after {
 .project-cards .overscroll-none {
   overscroll-behavior-y: auto;
 }
-.project-sheet-tabs {
-  background: rgb(0 0 0 / 0.22);
-}
-.project-sheet-tab-active {
-  background: rgb(255 255 255 / 0.13);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
-}
-
-
 .body-glass {
   background: var(--color-background-base);
   transition: background-color var(--motion-feedback-duration)
