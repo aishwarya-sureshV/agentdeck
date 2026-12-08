@@ -1287,9 +1287,12 @@ export function FileSection({
   view,
   onToggleView,
   headerActions,
+  trailing,
   children,
 }: {
   title: string;
+  /** Short status shown right of the title, such as "↑ 2 to push". */
+  trailing?: ReactNode;
   /** Omitted for lists that page, such as Commits. */
   count?: number;
   open: boolean;
@@ -1329,6 +1332,7 @@ export function FileSection({
             </span>
           ) : null}
         </button>
+        {trailing}
         {onToggleView ? (
           <IconAction
             title={view === "tree" ? "View as List" : "View as Tree"}

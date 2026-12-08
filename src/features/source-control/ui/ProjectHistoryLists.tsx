@@ -156,53 +156,100 @@ function SectionNote({ children }: { children: string }) {
   return <li className="px-2 py-1.5 text-[12px] text-content/45">{children}</li>;
 }
 
-function GroupLabel({ label, count, tone }: { label: string; count?: number; tone?: string }) {
+type CommitKind = "incoming" | "unpushed" | "pushed";
+
+const ARROW_TONE: Record<Exclude<CommitKind, "pushed">, string> = {
+  incoming: "bg-sky-300 text-[#16232b]",
+  unpushed: "bg-amber-300 text-[#2a2618]",
+};
+
+function KindArrow({ kind }: { kind: Exclude<CommitKind, "pushed"> }) {
   return (
-    <div className="flex items-center gap-2 px-2 pb-1 pt-2 text-[10px] text-content/45">
-      <span className={`shrink-0 ${tone ?? ""}`}>
-        {label}
-        {count != null ? <span className="ml-1 tabular-nums text-content/35">{count}</span> : null}
-      </span>
-      <span aria-hidden className="h-px flex-1 bg-stroke" />
-    </div>
+    <svg viewBox="0 0 24 24" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {kind === "unpushed" ? (
+        <path d="M12 19V5M5 12l7-7 7 7" />
+      ) : (
+        <path d="M12 5v14M5 12l7 7 7-7" />
+      )}
+    </svg>
   );
 }
 
 function CommitRow({
   commit,
+  kind,
+  day,
+  remoteTag,
   stat,
   now,
   selected,
   onOpenCommit,
 }: {
   commit: GitHistoryCommit;
+  kind: CommitKind;
+  /** Shown on the first commit of each day. */
+  day?: string;
+  /** The upstream branch name, on the first commit it already has. */
+  remoteTag?: string;
   stat: GitCommitStat | undefined;
   now: number;
   selected: boolean;
   onOpenCommit: (commit: GitHistoryCommit, pin?: boolean) => void;
 }) {
   const age = formatRelative(commit.timestamp * 1000, now);
+  const marked = kind !== "pushed";
   return (
     <li>
-      <button
-        type="button"
+      {/* A div, not a button, so the commit id inside can be selected. */}
+      <div
+        role="button"
+        tabIndex={0}
         data-commit-sha={commit.sha}
         title={`${commit.subject}\n${commit.author} · ${commit.shortSha}`}
         aria-current={selected ? "true" : undefined}
         onClick={() => onOpenCommit(commit)}
         onDoubleClick={() => onOpenCommit(commit, true)}
-        className={`flex w-full items-start gap-2 px-2 py-1.5 text-left ${
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          onOpenCommit(commit);
+        }}
+        className={`flex w-full cursor-default items-start gap-2 px-2 py-1.5 text-left outline-none focus-visible:bg-content/5 ${
           selected ? "bg-selection text-content" : "text-content hover:bg-content/5"
         }`}
       >
-        <InboxAvatar name={commit.author} avatarUrl="" />
+        <span className="relative shrink-0">
+          <InboxAvatar name={commit.author} avatarUrl="" />
+          {marked ? (
+            <span
+              aria-label={kind === "unpushed" ? "Not pushed" : "Incoming"}
+              className={`absolute -right-1 -bottom-0.5 grid size-3 place-items-center rounded-full ring-2 ring-background-base ${ARROW_TONE[kind]}`}
+            >
+              <KindArrow kind={kind} />
+            </span>
+          ) : null}
+        </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[12px] leading-4">
-            {commit.subject || commit.shortSha}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 flex-1 truncate text-[12px] leading-4">
+              {commit.subject || commit.shortSha}
+            </span>
+            {remoteTag ? (
+              <span className="shrink-0 rounded border border-amber-300/20 bg-amber-300/10 px-1 text-[9.5px] font-semibold leading-3.5 text-amber-300/90">
+                {remoteTag}
+              </span>
+            ) : null}
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-[10px] leading-3.5 text-content/55">
             <span className="min-w-0 flex-1 truncate">
-              {age ? `${commit.author} · ${age}` : commit.author}
+              {commit.author}
+              {day ? (
+                <>
+                  {" · "}
+                  <span className="font-medium text-content/75">{day}</span>
+                </>
+              ) : null}
+              {age ? ` · ${age}` : ""}
             </span>
             {stat && (stat.additions > 0 || stat.deletions > 0) ? (
               <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums">
@@ -210,18 +257,30 @@ function CommitRow({
                 <span className="text-diff-del-fg">−{formatInteger(stat.deletions)}</span>
               </span>
             ) : null}
-            <span className="shrink-0 rounded bg-content/8 px-1 font-mono text-content/60">
+            <span
+              // Click selects the whole id for copying instead of opening the commit.
+              onClick={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
+              className={`shrink-0 cursor-text select-all rounded px-1 font-mono ${
+                kind === "unpushed"
+                  ? "bg-amber-300/10 text-amber-300/90"
+                  : kind === "incoming"
+                    ? "bg-sky-300/10 text-sky-300/90"
+                    : "bg-content/8 text-content/60"
+              }`}
+            >
               {commit.shortSha}
             </span>
           </span>
         </span>
-      </button>
+      </div>
     </li>
   );
 }
 
 /** The Changes tab's commits, opened in the main view on click: incoming from
- * the upstream branch, unpushed, then pushed history by day. */
+ * the upstream branch, unpushed, then pushed history. One header; the day
+ * shows on the first commit of each day, and the upstream branch as a tag. */
 export function CommitsSection({
   cwd,
   enabled,
@@ -239,24 +298,33 @@ export function CommitsSection({
   const upstream = useGitBranchStatus(enabled && open ? cwd : undefined)?.upstream;
   const split = useMemo(() => splitCommitsByRemote(commits, upstream), [commits, upstream]);
   const shownPushed = useMemo(() => split.pushed.slice(0, limit), [split.pushed, limit]);
+  const rows = useMemo(
+    () => [
+      ...split.incoming.map((commit) => ({ commit, kind: "incoming" as const })),
+      ...split.unpushed.map((commit) => ({ commit, kind: "unpushed" as const })),
+      ...shownPushed.map((commit) => ({ commit, kind: "pushed" as const })),
+    ],
+    [split.incoming, split.unpushed, shownPushed],
+  );
   const statFor = useCommitStats(
     cwd,
-    [...split.incoming, ...split.unpushed, ...shownPushed].map((commit) => commit.sha),
+    rows.map((row) => row.commit.sha),
     enabled && open,
   );
-  const groups = useMemo(() => groupCommitsByDay(shownPushed), [shownPushed]);
+  // The first commit of each day carries its day label.
+  const dayLabels = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const group of groupCommitsByDay(rows.map((row) => row.commit))) {
+      const first = group.commits[0];
+      if (first) labels.set(first.sha, group.label);
+    }
+    return labels;
+  }, [rows]);
   const now = Date.now();
-  const row = (commit: GitHistoryCommit) => (
-    <CommitRow
-      key={commit.sha}
-      commit={commit}
-      stat={statFor(commit.sha)}
-      now={now}
-      selected={commit.sha === selectedSha}
-      onOpenCommit={onOpenCommit}
-    />
-  );
   const remote = upstream ? upstream : null;
+  const firstPushed = remote ? shownPushed[0]?.sha : undefined;
+  const ahead = split.unpushed.length;
+  const behind = split.incoming.length;
   return (
     <div className="mt-1">
       <FileSection
@@ -266,6 +334,24 @@ export function CommitsSection({
           commitsOpen = !open;
           setOpen(commitsOpen);
         }}
+        trailing={
+          ahead || behind ? (
+            <span className="flex shrink-0 items-center gap-2 pr-1 text-[10.5px] font-semibold">
+              {behind ? (
+                <span className="flex items-center gap-0.5 text-sky-300/90" title={remote ? `On ${remote}, not pulled yet` : undefined}>
+                  <KindArrow kind="incoming" />
+                  {behind} to pull
+                </span>
+              ) : null}
+              {ahead ? (
+                <span className="flex items-center gap-0.5 text-amber-300/90" title={remote ? `Not on ${remote} yet` : undefined}>
+                  <KindArrow kind="unpushed" />
+                  {ahead} to push
+                </span>
+              ) : null}
+            </span>
+          ) : null
+        }
         headerActions={[]}
       >
         {error ? (
@@ -273,24 +359,18 @@ export function CommitsSection({
         ) : commits.length === 0 ? (
           <SectionNote>{loading ? "Loading commits…" : "No commits yet"}</SectionNote>
         ) : null}
-        {split.incoming.length > 0 ? (
-          <li>
-            <GroupLabel label={`Incoming from ${remote}`} count={split.incoming.length} tone="text-sky-300/80" />
-            <ul>{split.incoming.map(row)}</ul>
-          </li>
-        ) : null}
-        {split.unpushed.length > 0 ? (
-          <li>
-            <GroupLabel label="Unpushed" count={split.unpushed.length} tone="text-amber-300/80" />
-            <ul>{split.unpushed.map(row)}</ul>
-          </li>
-        ) : null}
-        {remote && groups.length > 0 ? <li><GroupLabel label={remote} tone="text-amber-300/80" /></li> : null}
-        {groups.map((group) => (
-          <li key={`${group.day}:${group.commits[0]?.sha}`}>
-            <GroupLabel label={group.label} />
-            <ul>{group.commits.map(row)}</ul>
-          </li>
+        {rows.map(({ commit, kind }) => (
+          <CommitRow
+            key={commit.sha}
+            commit={commit}
+            kind={kind}
+            day={dayLabels.get(commit.sha)}
+            remoteTag={commit.sha === firstPushed ? remote ?? undefined : undefined}
+            stat={statFor(commit.sha)}
+            now={now}
+            selected={commit.sha === selectedSha}
+            onOpenCommit={onOpenCommit}
+          />
         ))}
         {split.pushed.length > limit ? (
           <ShowMore onClick={() => setLimit((value) => value + HISTORY_PAGE_SIZE)} />
