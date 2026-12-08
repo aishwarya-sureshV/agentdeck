@@ -489,7 +489,7 @@ function CommitHeader({
   };
   return (
     <div data-commit-detail-header className="relative shrink-0 border-b border-stroke">
-      <div className="flex w-full flex-col gap-2.5 px-8 pt-5">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-2.5 px-8 pt-5">
         <header className="flex flex-col gap-2.5">
           <div className="flex min-w-0 items-center gap-2 text-[12px] text-content/50">
             <GitBranch className="size-3.5 shrink-0" strokeWidth={1.75} />
@@ -664,7 +664,7 @@ function CommitSummary({
   const body = message?.split(/\r?\n/).slice(1).join("\n").trim();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-none">
-      <div className="flex w-full flex-col gap-5 px-8 py-5">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-8 py-5">
         {error ? (
           <p className="text-[13px] text-content/50">{error}</p>
         ) : message == null ? (

@@ -108,6 +108,32 @@ export const syntaxTagHighlighter: Highlighter = tagHighlighter([
   { tag: tags.invalid, class: HIGHLIGHT_PALETTE.invalid },
 ]);
 
+/**
+ * The legacy C-like modes leave every lower-case name plain. Like IntelliJ,
+ * colour a name followed by `(` (or `<…>(`) as a call, and a name after `.`
+ * as a member. ponytail: a lexical guess, not IntelliJ's semantic analysis.
+ */
+function withCallsAndMembers<State>(
+  parser: StreamParser<State>,
+): StreamParser<State> {
+  return {
+    ...parser,
+    token(stream, state) {
+      const style = parser.token(stream, state);
+      if (style !== "variable") return style;
+      if (/^\s*(?:<[^()]*>)?\s*\(/.test(stream.string.slice(stream.pos)))
+        return "callable";
+      if (stream.string[stream.start - 1] === ".") return "member";
+      return style;
+    },
+    tokenTable: {
+      ...parser.tokenTable,
+      callable: tags.function(tags.variableName),
+      member: tags.propertyName,
+    },
+  };
+}
+
 function legacyLanguage(parser: StreamParser<unknown>): Extension {
   return StreamLanguage.define(parser);
 }
@@ -215,7 +241,7 @@ export async function languageForPath(path: string): Promise<Extension | null> {
   }
   if (extension === ".dart") {
     const { dart } = await import("@codemirror/legacy-modes/mode/clike");
-    return legacyLanguage(dart);
+    return legacyLanguage(withCallsAndMembers(dart));
   }
   if (extension === ".swift") {
     const { swift } = await import("@codemirror/legacy-modes/mode/swift");

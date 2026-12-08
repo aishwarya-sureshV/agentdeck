@@ -94,6 +94,19 @@ describe("highlightDiffFile", () => {
     expect(tokens.size).toBe(0);
   });
 
+  it("colours Dart calls and members like IntelliJ", async () => {
+    const [line] = highlightSource(
+      "Widget build() => value.toDouble() + Curves.easeOut + t.foo<int>();",
+      await languageForPath("a.dart"),
+    );
+    const CALL = "var(--syntax-callable)";
+    expect(token(line, "build")?.color).toBe(CALL);
+    expect(token(line, "toDouble")?.color).toBe(CALL);
+    expect(token(line, "foo")?.color).toBe(CALL);
+    expect(token(line, "easeOut")?.color).toBe(PROPERTY);
+    expect(token(line, "value")?.color).toBeUndefined();
+  });
+
   it("colours the changes in a huge file shown whole", async () => {
     const filler = Array.from({ length: 12_000 }, (_, index) => ({
       kind: "context" as const,
