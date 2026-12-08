@@ -724,6 +724,7 @@ import {
   turnUserRequest,
 } from "../features/sessions/model/secondOpinion";
 
+import { mountedTabIds, touchTabRecency } from "../features/workspace/model/tabKeepAlive";
 import { PaneTree } from "../features/workspace/ui/PaneTree";
 import { SessionPane } from "../features/sessions/ui/SessionPane";
 import { SessionSurface } from "../features/sessions/ui/SessionSurface";
@@ -1560,6 +1561,21 @@ function Workspace({
   const [filePickerResetToken, setFilePickerResetToken] = useState(0);
   const [dirtyFiles, setDirtyFiles] = useState<Set<string>>(
     () => new Set(windowTransfer?.dirtyFileIds ?? []),
+  );
+  // Long-hidden tabs unmount (their transcripts park in the bounded pool);
+  // the active tab, the most recent few and tabs with terminals or unsaved
+  // files stay mounted. See tabKeepAlive.
+  const tabRecencyRef = useRef<string[]>([]);
+  if (tabRecencyRef.current[0] !== activeTabId)
+    tabRecencyRef.current = touchTabRecency(tabRecencyRef.current, activeTabId);
+  tabRecencyRef.current = tabRecencyRef.current.filter((id) =>
+    tabs.some((tab) => tab.id === id),
+  );
+  const mountedTabs = mountedTabIds(
+    tabs,
+    activeTabId,
+    tabRecencyRef.current,
+    dirtyFiles,
   );
   // Not carried across a window transfer the way dirty state is: the editor
   // re-lints whatever it mounts, so the counts rebuild themselves.
@@ -14580,6 +14596,7 @@ function Workspace({
                                         : "hidden"
                                     }
                                   >
+                                    {mountedTabs.has(tab.id) ? (
                                     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
                                       <PaneTree
                                         {...sessionPaneProps}
@@ -14638,6 +14655,7 @@ function Workspace({
                                         }
                                       />
                                     </div>
+                                    ) : null}
                                   </div>
                                 ))}
                                 {sessions
