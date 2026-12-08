@@ -202,8 +202,6 @@ import { InboxNotificationMenu } from "../../features/inbox/ui/InboxNotification
 import { RailAction, RailSearch } from "./RailAction";
 import { TerminalSpinner } from "../../features/sessions/ui/TerminalSpinner";
 import { DevModeSlot, IconButton, TabVisitNav } from "./TitleBar";
-import { useCodeHost } from "../../features/source-control/hooks/useCodeHost";
-import { CODE_HOST_LABELS } from "../../features/source-control/model/codeHost";
 import { ProjectSearch } from "../../features/projects/ui/ProjectSearch";
 import { Popover } from "../../shared/ui/Popover";
 import {
@@ -1087,7 +1085,6 @@ function SidebarComponent(props: Props) {
   const toggleCard = projectCards
     ? () => projectCards.onToggle(cwd)
     : toggleWorkspaceCollapsed;
-  const codeHost = useCodeHost(stacked ? cwd : undefined);
   // With the sidebar collapsed beside the compact rail, its tab shortcuts
   // open the sidebar temporarily until the user clicks away.
   const drawerMode = compactRailVisible && !open;
@@ -2564,11 +2561,6 @@ function SidebarComponent(props: Props) {
             {projectLabel}
           </span>
         )}
-        {codeHost ? (
-          <span className="min-w-6 shrink-[4] truncate rounded bg-content/10 px-1.5 py-0.5 text-[10px] leading-none text-content/60">
-            {CODE_HOST_LABELS[codeHost]}
-          </span>
-        ) : null}
         <span className="min-w-0 flex-1" />
         <WorkspaceTitleActions onNew={onNew} />
         {collapseCardButton}
