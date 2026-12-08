@@ -277,7 +277,8 @@ const PEEK_CLOSE_DELAY = 180;
 const PEEK_HOLDING_MENU =
   "[data-popover-side]:not([role=tooltip]):not(:has([role=tooltip]))";
 const MAX_WIDTH = 560;
-const DEFAULT_WIDTH = 260;
+/** Wide enough for a commit row's author, day, age, stats and id. */
+const DEFAULT_WIDTH = 320;
 const REMINDERS_COLOR = "#f59e0b";
 
 let rememberedWidth = DEFAULT_WIDTH;
