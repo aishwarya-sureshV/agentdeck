@@ -1437,3 +1437,25 @@ export function replacePaneWithLayout(
     ),
   };
 }
+
+/** Close commit views left in panes: commits now open as their own page.
+ * Returns `tab` itself when it holds none, or when they are all it holds. */
+export function dropCommitTabs(tab: WorkspaceTab): WorkspaceTab {
+  if (!tab.editorPanes.some((pane) => pane.files.some(isCommitTab)))
+    return tab;
+  let next: WorkspaceTab | null = tab;
+  const editorPanes: EditorPane[] = [];
+  for (const pane of tab.editorPanes) {
+    const files = pane.files.filter((file) => !isCommitTab(file));
+    if (files.length) {
+      editorPanes.push({
+        ...pane,
+        files,
+        activeFileId: files.some((file) => file.id === pane.activeFileId)
+          ? pane.activeFileId
+          : files[files.length - 1].id,
+      });
+    } else next = next && closeLeaf(next, pane.id);
+  }
+  return next ? { ...next, editorPanes } : tab;
+}

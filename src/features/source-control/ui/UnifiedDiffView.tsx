@@ -753,6 +753,7 @@ const FileHeader = memo(function FileHeader({
           </span>
         ) : null}
       </button>
+      {file.headerAccessory}
       <DiffCounts additions={file.additions} deletions={file.deletions} />
       {file.canDiscard && discardable ? (
         <IconButton

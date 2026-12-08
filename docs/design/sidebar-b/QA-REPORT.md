@@ -81,13 +81,18 @@ npx playwright test tests/browser/sidebar-b.spec.ts --project=chromium
 - **Images in commits.** A changed image shows Before and After instead of "Binary file
   changed" (new `git_commit_file_blob` command; bytes are sniffed, so only real images show).
   Screenshot `29-commit-image.png`.
-- **Markdown Preview.** When a commit changes `.md` files, the Hunks / Full file switch gains
-  Preview, which renders each one as it reads after the commit. Screenshot
-  `30-commit-markdown-preview.png`.
+- **Markdown Preview, per file (like GitHub's rich diff).** Each changed `.md` file's header has
+  the app's own Preview / Source switch; Preview renders that file as it reads after the commit.
+  Screenshot `30-commit-markdown-preview.png`.
+- **Commit panes left from before** (restored on launch) close when a commit page opens.
+- **Changes did nothing over the commit or PR page.** Opening a diff, all changes or a terminal
+  now brings the workspace forward too (one `revealWorkspace` step). Tests: "from the … page, a
+  changed file opens its diff".
 - **Rust (or any big file) had no colours in Full file.** Diffs over 250 KB skipped highlighting
   entirely; now the stretches around each change are highlighted.
-- **Removed lines orange, not red.** Not a bug: the dev app has Settings → Appearance → Diff
-  colours set to High contrast, a blue/orange colour-blind palette. Default is red/green.
+- **Removed lines orange, not red.** The dev app had the High contrast (blue/orange) palette. On
+  Default they read grey: a 6% tint of the pale pink. They now use the solid red at 22%.
+  Screenshot `31-commit-removed-red.png`.
 
 ## Open items
 

@@ -376,10 +376,36 @@ test("commit page: summary first, images, Markdown preview", async ({ page }) =>
   for (const side of ["Before", "After"])
     await expect(page.getByRole("img", { name: side })).toHaveJSProperty("naturalWidth", 1);
   await shot(page, "29-commit-image");
-  await page.getByRole("button", { name: "Preview" }).click();
+  // Like GitHub's rich diff: the switch is on the Markdown file only.
+  await expect(page.getByRole("group", { name: "Diff context" }).getByText("Preview")).toHaveCount(0);
+  await expect(page.getByRole("tablist", { name: "Markdown view" })).toHaveCount(1);
+  await page.getByRole("tablist", { name: "Markdown view" }).getByRole("tab", { name: "Preview" }).click();
   const preview = page.getByRole("region", { name: "docs/GUIDE.md preview" });
   await expect(preview.getByRole("heading", { name: "Guide" })).toBeVisible();
   await expect(preview.getByText("A bold new intro.")).toBeVisible();
   await expect(preview.getByText("Old intro.")).toHaveCount(0);
   await shot(page, "30-commit-markdown-preview");
+  await preview.getByRole("tab", { name: "Source" }).click();
+  await expect(page.getByRole("button", { name: /GUIDE\.md/ }).first()).toBeVisible();
+  await expect(preview).toHaveCount(0);
+  await page.getByRole("button", { name: /api\.ts/ }).first().scrollIntoViewIfNeeded();
+  await shot(page, "31-commit-removed-red");
 });
+
+for (const [name, openPage] of [
+  ["commit", async (page: Page) => {
+    await page.getByRole("tab", { name: "Changes" }).click();
+    await page.locator("[data-commit-sha]").first().click();
+    await expect(page.getByRole("heading", { name: "Fixture commit 1" })).toBeVisible();
+  }],
+  ["pull request", PAGES[0][1]],
+] as const)
+  test(`from the ${name} page, a changed file opens its diff`, async ({ page }) => {
+    await open(page);
+    await openPage(page);
+    await page.getByRole("tab", { name: "Changes" }).click();
+    await page.getByText("sample.ts", { exact: true }).first().click();
+    await expect(page.getByRole("heading", { name: "Fixture commit 1" })).toHaveCount(0);
+    await expect(page.getByText("Adds the session-expiry banner.")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Unified diff" })).toBeVisible();
+  });

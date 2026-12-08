@@ -48,6 +48,7 @@ import { prepareUnifiedDiff } from "../model/diffWorker";
 import { UnifiedDiffView, type UnifiedDiffFileModel } from "./UnifiedDiffView";
 import type { DiffMedia } from "../model/unifiedDiffDocument";
 import { MarkdownDocumentPreview } from "../../sessions/ui/MarkdownDocumentPreview";
+import { MarkdownModeToggle } from "../../sessions/ui/MarkdownModeToggle";
 import { isImagePath, sniffImageMime } from "../../files/model/filePreview";
 
 type Props = {
@@ -62,7 +63,7 @@ type Props = {
 };
 
 type CommitTab = "summary" | "code";
-type DiffMode = "hunks" | "full" | "preview";
+type DiffMode = "hunks" | "full";
 const NO_ACTION = () => {};
 let commitTreeView: "tree" | "list" = "tree";
 
@@ -123,6 +124,9 @@ export function CommitDiff({
 }: Props) {
   const [tab, setTab] = useState<CommitTab>("summary");
   const [diffMode, setDiffMode] = useState<DiffMode>("hunks");
+  // A Markdown file shown rendered in place of the diffs, as GitHub's
+  // per-file rich diff does.
+  const [previewId, setPreviewId] = useState<string>();
   const [focus, setFocus] = useState<string | undefined>();
   const [treeView, setTreeView] = useState(commitTreeView);
   const [files, setFiles] = useState<GitChangedFile[] | null>(null);
@@ -246,6 +250,15 @@ export function CommitDiff({
         binary: loaded?.binary,
         tooLarge: loaded?.tooLarge,
         media: loaded?.media,
+        headerAccessory:
+          unified && isMarkdownPath(file.relative) && file.status !== "deleted" ? (
+            <MarkdownModeToggle
+              mode="source"
+              onChange={(next) => {
+                if (next === "preview") setPreviewId(file.relative);
+              }}
+            />
+          ) : undefined,
         emptyMessage:
           loaded == null
             ? "Loading…"
@@ -307,7 +320,7 @@ export function CommitDiff({
   // Markdown files as they read after the commit, for "Preview".
   const markdown = files.flatMap((file) => {
     const unified = diffs.get(file.relative)?.unified;
-    if (!/\.(md|mdx|markdown)$/i.test(file.relative) || !unified) return [];
+    if (!isMarkdownPath(file.relative) || !unified) return [];
     const lines = unified.lines.filter(
       (line) => line.kind === "add" || line.kind === "context",
     );
@@ -320,7 +333,7 @@ export function CommitDiff({
       },
     ];
   });
-  const mode = diffMode === "preview" && !markdown.length ? "hunks" : diffMode;
+  const previewing = markdown.find((file) => file.id === previewId);
 
   // Rows take each file's counted lines once its diff has loaded.
   const treeFiles = files.map((file) => {
@@ -339,9 +352,8 @@ export function CommitDiff({
         totals={totals}
         tab={tab}
         onTab={setTab}
-        diffMode={mode}
+        diffMode={diffMode}
         onDiffMode={setDiffMode}
-        canPreview={markdown.length > 0}
         onClose={onClose}
       />
       {tab === "summary" ? (
@@ -372,6 +384,7 @@ export function CommitDiff({
                   const file = files.find((entry) => entry.path === path);
                   if (!file) return;
                   // A second click on the same row scrolls to it again.
+                  setPreviewId(undefined);
                   setFocus(undefined);
                   requestAnimationFrame(() => setFocus(file.relative));
                 }}
@@ -381,12 +394,11 @@ export function CommitDiff({
             </FileSection>
           </div>
           <div className="relative min-h-0 min-w-0 flex-1">
-            {mode === "preview" ? (
-              <MarkdownPreviews
+            {previewing ? (
+              <MarkdownFilePreview
                 cwd={cwd}
-                files={markdown}
-                focus={focus}
-                visible={visible}
+                file={previewing}
+                onSource={() => setPreviewId(undefined)}
               />
             ) : (
             <UnifiedDiffView
@@ -432,7 +444,6 @@ function CommitHeader({
   onTab,
   diffMode,
   onDiffMode,
-  canPreview,
   onClose,
 }: {
   cwd: string;
@@ -444,8 +455,6 @@ function CommitHeader({
   onTab: (tab: CommitTab) => void;
   diffMode: DiffMode;
   onDiffMode: (mode: DiffMode) => void;
-  /** The commit changes Markdown, which "Preview" renders. */
-  canPreview: boolean;
   onClose?: () => void;
 }) {
   const remote = useOriginRemote(cwd);
@@ -602,10 +611,7 @@ function CommitHeader({
               aria-label="Diff context"
               className="ml-auto flex items-center self-center rounded-md border border-content/10 bg-content/[0.03] p-0.5"
             >
-              {(canPreview
-                ? (["hunks", "full", "preview"] as const)
-                : (["hunks", "full"] as const)
-              ).map((mode) => (
+              {(["hunks", "full"] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
@@ -617,11 +623,7 @@ function CommitHeader({
                       : "text-content/45 hover:text-content/70"
                   }`}
                 >
-                  {mode === "hunks"
-                    ? "Hunks"
-                    : mode === "full"
-                      ? "Full file"
-                      : "Preview"}
+                  {mode === "hunks" ? "Hunks" : "Full file"}
                 </button>
               ))}
             </div>
@@ -679,50 +681,42 @@ function CommitSummary({
   );
 }
 
-/** Each changed Markdown file, rendered as it reads after the commit. */
-function MarkdownPreviews({
+const isMarkdownPath = (path: string) => /\.(md|mdx|markdown)$/i.test(path);
+
+/** One changed Markdown file, rendered as it reads after the commit. */
+function MarkdownFilePreview({
   cwd,
-  files,
-  focus,
-  visible,
+  file,
+  onSource,
 }: {
   cwd: string;
-  files: { id: string; path: string; text: string }[];
-  focus?: string;
-  visible: boolean;
+  file: { id: string; path: string; text: string };
+  onSource: () => void;
 }) {
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!focus || !visible) return;
-    root.current
-      ?.querySelector(`[data-preview-file="${CSS.escape(focus)}"]`)
-      ?.scrollIntoView({ block: "start" });
-  }, [focus, visible]);
   return (
-    <div
-      ref={root}
-      className="absolute inset-0 overflow-y-auto overscroll-none p-3"
+    <section
+      aria-label={`${file.id} preview`}
+      className="absolute inset-0 flex flex-col"
     >
-      {files.map((file) => (
-        <section
-          key={file.id}
-          data-preview-file={file.id}
-          aria-label={`${file.id} preview`}
-          className="mb-3 overflow-hidden rounded-md border border-stroke"
-        >
-          <header className="border-b border-stroke bg-content/[0.03] px-3 py-2 text-[12px] text-content/70">
-            {file.id}
-          </header>
-          <div className="px-6 py-4">
-            <MarkdownDocumentPreview
-              text={file.text}
-              metadataLabel="Metadata"
-              cwd={cwd}
-              documentPath={file.path}
-            />
-          </div>
-        </section>
-      ))}
-    </div>
+      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-stroke px-3">
+        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-content/90">
+          {file.id}
+        </span>
+        <MarkdownModeToggle
+          mode="preview"
+          onChange={(next) => {
+            if (next === "source") onSource();
+          }}
+        />
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-none px-8 py-5">
+        <MarkdownDocumentPreview
+          text={file.text}
+          metadataLabel="Properties"
+          cwd={cwd}
+          documentPath={file.path}
+        />
+      </div>
+    </section>
   );
 }

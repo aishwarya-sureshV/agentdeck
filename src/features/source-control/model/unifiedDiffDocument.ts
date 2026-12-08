@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   layoutRows,
   UNIFIED_HUNK_PX,
@@ -15,6 +16,8 @@ export type UnifiedDiffFileModel = {
   emptyMessage?: string;
   /** Image URLs a binary file shows in place of its notice. */
   media?: DiffMedia;
+  /** Extra control in the file's header, such as a Markdown view switch. */
+  headerAccessory?: ReactNode;
   additions: number;
   deletions: number;
   blocks: UnifiedBlock[];

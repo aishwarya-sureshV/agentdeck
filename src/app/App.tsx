@@ -260,6 +260,7 @@ import {
   nextTerminalTitle,
   openChangesTab,
   type CommitTabSource,
+  dropCommitTabs,
   newAgentTab,
   openEditorTab,
   openSessionChangesTab,
@@ -1343,6 +1344,14 @@ function Workspace({
     projectCwd: string;
     commit: CommitTabSource;
   } | null>(null);
+  /** Something opens in the workspace: pages drawn over it step aside. */
+  const revealWorkspace = useCallback(() => {
+    setSearchViewOpen(false);
+    setInboxViewOpen(false);
+    setNotesViewOpen(false);
+    setAutomationsViewOpen(false);
+    setCommitPage(null);
+  }, []);
   const [openAppViews, setOpenAppViews] = useState<AppView[]>([]);
   // Monos open as title tabs in the inset layout, by Mono id.
   const [openMonoTabs, setOpenMonoTabs] = useState<string[]>([]);
@@ -3313,6 +3322,7 @@ function Workspace({
       const workdir = cwd || terminalCwd;
       if (!isLocalProject(projectCwdRef.current) || !isLocalProject(workdir))
         return;
+      revealWorkspace();
       if (openProjectTerminal(workdir)) return;
 
       if (asWorkspaceTab || !activeTab) {
@@ -4518,6 +4528,7 @@ function Workspace({
       pin = false,
       options?: { exact?: boolean },
     ) => {
+      revealWorkspace();
       void (async () => {
         const diffCwd = session?.cwd ?? gitCwdRef.current;
         const diffProjectCwd = session
@@ -4600,6 +4611,7 @@ function Workspace({
   /** Stack one section's working-tree changes in one review, whatever the diff-view setting. */
   const onOpenAllChanges = useCallback(
     (kind: GitFileDiffKind) => {
+      revealWorkspace();
       setTabs((prev) =>
         prev.map((tab) =>
           tab.id === activeTabId
@@ -4625,6 +4637,11 @@ function Workspace({
     setNotesViewOpen(false);
     setAutomationsViewOpen(false);
     setSettingsOpen(false);
+    // Commit panes opened before commits became a page close too.
+    setTabs((prev) => {
+      const next = prev.map(dropCommitTabs);
+      return next.every((tab, index) => tab === prev[index]) ? prev : next;
+    });
     setCommitPage({
       cwd: gitCwdRef.current,
       projectCwd: sidebarCwdRef.current,
@@ -6934,12 +6951,7 @@ function Workspace({
   const onOpenFile = useCallback<OpenFileFn>(
     (path, navigation, options) => {
       closeMonoView();
-      // The file opens in the workspace, so pages drawn over it step aside.
-      setSearchViewOpen(false);
-      setInboxViewOpen(false);
-      setNotesViewOpen(false);
-      setAutomationsViewOpen(false);
-      setCommitPage(null);
+      revealWorkspace();
       void (async () => {
         const fileCwd = gitCwdRef.current;
         const fileProjectCwd = sidebarCwdRef.current;

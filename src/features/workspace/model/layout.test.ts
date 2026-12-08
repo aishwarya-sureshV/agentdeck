@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   closeLeaf,
+  dropCommitTabs,
   closeSurfacePanes,
   editorTabKey,
   isChangesTab,
@@ -770,5 +771,24 @@ describe("placePane", () => {
     const tree = leaf("a");
     expect(placePane(tree, "b", "missing", "right")).toBe(tree);
     expect(placePane(tree, "a", "a", "right")).toBe(tree);
+  });
+});
+
+describe("dropCommitTabs", () => {
+  it("closes a commit-only pane and keeps the sessions and files", () => {
+    const commit = newCommitTab("/r", { sha: "1", shortSha: "1", subject: "x" });
+    const withCommit = openEditorTab(newTab("s"), commit, { pin: true });
+    const dropped = dropCommitTabs(withCommit);
+    expect(dropped.editorPanes).toEqual([]);
+    expect(dropped.layout).toEqual({ type: "leaf", id: "s" });
+
+    const mixed = openEditorTab(withCommit, newFileTab("/r/a.ts", "/r"), {
+      pin: true,
+    });
+    const kept = dropCommitTabs(mixed);
+    expect(kept.editorPanes[0]?.files.map((file) => file.path)).toEqual([
+      "/r/a.ts",
+    ]);
+    expect(dropCommitTabs(kept)).toBe(kept);
   });
 });

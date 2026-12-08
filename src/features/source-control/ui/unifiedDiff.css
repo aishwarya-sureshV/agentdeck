@@ -125,7 +125,9 @@
 }
 .diff-review-line.is-del {
   --diff-ink: var(--color-diff-del-fg);
-  background: color-mix(in srgb, var(--color-diff-del-fg) 6%, transparent);
+  /* The solid hue, strong enough to read as red like session edits; the pale
+     `-fg` tint at 6% read as grey. */
+  background: color-mix(in srgb, var(--color-diff-del) 22%, transparent);
 }
 .diff-review-gutter {
   position: relative;
