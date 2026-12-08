@@ -1865,9 +1865,19 @@ function Workspace({
         },
         (batches) => {
           const previous = sessionsRef.current;
+          // Text and a running tool's progress only repaint that session's
+          // pane (its own listener); the app shell re-renders when a tool
+          // finishes or anything else changes, not ~30 times a second.
           const textOnly = [...batches.values()].every((events) =>
             events.every(
-              (event) => event.type === "message.delta" || event.type === "reasoning.delta",
+              (event) =>
+                event.type === "message.delta" ||
+                event.type === "reasoning.delta" ||
+                (event.type === "tool.updated" &&
+                  (!event.status ||
+                    event.status === "pending" ||
+                    event.status === "in_progress" ||
+                    event.status === "running")),
             ),
           );
           const next = sessionState.update(
