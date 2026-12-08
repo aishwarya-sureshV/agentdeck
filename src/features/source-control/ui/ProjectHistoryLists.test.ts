@@ -26,16 +26,16 @@ describe("groupCommitsByDay", () => {
       "en-US",
     );
     expect(groups.map((group) => group.label)).toEqual([
-      "Commits on Dec 7",
-      "Commits on Dec 3",
-      "Commits on Dec 7",
+      "Dec 7",
+      "Dec 3",
+      "Dec 7",
     ]);
     expect(groups[0]!.commits.map((commit) => commit.sha)).toEqual(["c1", "c2"]);
   });
 
   it("puts undated commits under their own label", () => {
     const [group] = groupCommitsByDay([{ ...at("2026-12-07T00:00:00", "x"), timestamp: 0 }]);
-    expect(group!.label).toBe("Undated commits");
+    expect(group!.label).toBe("Undated");
   });
 
   it("is empty for no commits", () => {

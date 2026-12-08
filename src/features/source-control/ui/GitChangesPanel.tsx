@@ -709,7 +709,7 @@ function ChangedFiles({
     <aside
       className={`flex min-h-0 min-w-0 flex-col ${fill ? "flex-1" : "shrink-0"}`}
     >
-      <div className="shrink-0 border-b border-stroke p-2">
+      <div className={`shrink-0 p-2${extra ? "" : " border-b border-stroke"}`}>
         <div className="relative">
           <textarea
             ref={messageRef}

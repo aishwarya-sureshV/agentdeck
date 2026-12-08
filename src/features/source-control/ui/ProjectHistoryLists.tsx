@@ -40,7 +40,7 @@ export type CommitDayGroup = {
   commits: GitHistoryCommit[];
 };
 
-/** Commits in list order, grouped under "Commits on <day>" labels. */
+/** Commits in list order, grouped under "<day>" labels such as "Dec 7". */
 export function groupCommitsByDay(
   commits: readonly GitHistoryCommit[],
   locale?: string,
@@ -61,7 +61,7 @@ export function groupCommitsByDay(
     else
       groups.push({
         day,
-        label: valid ? `Commits on ${format.format(date)}` : "Undated commits",
+        label: valid ? format.format(date) : "Undated",
         commits: [commit],
       });
   }
@@ -256,7 +256,7 @@ export function CommitsSection({
   );
   const remote = upstream ? upstream : null;
   return (
-    <div className="mt-2 border-t border-stroke pt-1">
+    <div className="mt-1">
       <FileSection
         title="Commits"
         open={open}
