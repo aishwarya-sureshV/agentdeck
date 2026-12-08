@@ -477,22 +477,24 @@ export function ProjectRail({
               ariaLabel={`Search (${MOD}K)`}
             />
             <div className="mt-0.5" />
-            <RailAction
-              label="Inbox"
-              icon={Inbox}
-              onClick={onOpenInbox}
-              onOpenContextMenu={(x, y) => {
-                menuTrigger.current =
-                  document.activeElement instanceof HTMLElement
-                    ? document.activeElement
-                    : null;
-                projectMenu.close();
-                setInboxMenu({ x, y });
-              }}
-              active={inboxActive}
-              dot={inboxUnseen}
-              ariaLabel={inboxUnseen ? "Inbox, new items" : "Inbox"}
-            />
+            {onOpenInbox ? (
+              <RailAction
+                label="Inbox"
+                icon={Inbox}
+                onClick={onOpenInbox}
+                onOpenContextMenu={(x, y) => {
+                  menuTrigger.current =
+                    document.activeElement instanceof HTMLElement
+                      ? document.activeElement
+                      : null;
+                  projectMenu.close();
+                  setInboxMenu({ x, y });
+                }}
+                active={inboxActive}
+                dot={inboxUnseen}
+                ariaLabel={inboxUnseen ? "Inbox, new items" : "Inbox"}
+              />
+            ) : null}
             {notesEnabled ? (
               <RailAction
                 label="Notes"
@@ -517,7 +519,7 @@ export function ProjectRail({
               lockOverscroll(el);
               scrollRef.current = el;
             }}
-            className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-none pb-2"
+            className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-none ${column ? "pb-3" : "pb-2"}`}
           >
             {monos ? <MonoRailSection {...monos} /> : null}
 
@@ -741,7 +743,7 @@ function ProjectSection({
         </p>
       ) : null}
       {/* Layout B: folded projects are sheets, spaced like the open ones. */}
-      <div className={`flex flex-col px-2 ${folded ? "gap-2 pt-px" : "gap-px"}`}>
+      <div className={`flex flex-col px-2 ${folded ? "gap-3 pt-2" : "gap-px"}`}>
         {items.map((item) => (
           <ProjectCard
             key={item.path}
@@ -1440,22 +1442,24 @@ export function RailBottomBar({
     <div className="flex shrink-0 flex-col gap-px p-2 pt-1">
       <GithubStarPrompt />
       <div role="group" aria-label="App views" className="flex gap-px">
-        <RailAction
-          stacked
-          label="Inbox"
-          icon={Inbox}
-          onClick={onOpenInbox}
-          onOpenContextMenu={(x, y) => {
-            trigger.current =
-              document.activeElement instanceof HTMLElement
-                ? document.activeElement
-                : null;
-            setInboxMenu({ x, y });
-          }}
-          active={inboxActive}
-          dot={inboxUnseen}
-          ariaLabel={inboxUnseen ? "Inbox, new items" : "Inbox"}
-        />
+        {onOpenInbox ? (
+          <RailAction
+            stacked
+            label="Inbox"
+            icon={Inbox}
+            onClick={onOpenInbox}
+            onOpenContextMenu={(x, y) => {
+              trigger.current =
+                document.activeElement instanceof HTMLElement
+                  ? document.activeElement
+                  : null;
+              setInboxMenu({ x, y });
+            }}
+            active={inboxActive}
+            dot={inboxUnseen}
+            ariaLabel={inboxUnseen ? "Inbox, new items" : "Inbox"}
+          />
+        ) : null}
         {notesEnabled ? (
           <RailAction
             stacked

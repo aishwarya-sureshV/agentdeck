@@ -13485,7 +13485,6 @@ function Workspace({
       ),
       listen("reload", () => run("reload", actions.current.onReload)),
       listen("open_search", () => actions.current.onOpenSearch()),
-      listen("open_inbox", () => actions.current.onOpenInbox()),
       listen("open_notes", () => actions.current.onOpenNotes()),
       listen("open_settings", () => actions.current.openSettings()),
       listen("check_for_updates", () => {
@@ -14259,7 +14258,6 @@ function Workspace({
           : undefined
       }
       onOpenSettings={onOpenSettings}
-      onOpenInbox={onOpenInbox}
       onOpenNotes={notesEnabled ? onOpenNotes : undefined}
       onClose={onCloseDisplayedTab}
       onCloseMany={onCloseDisplayedTabs}
@@ -14384,7 +14382,6 @@ function Workspace({
       openSessions={openProjectSessions}
       onNewTerminal={onNewTerminal}
       onSearch={onOpenSearch}
-      onOpenInbox={onOpenInbox}
       onOpenInboxItem={onOpenLinkedWorkItem}
       onOpenNotes={notesEnabled ? onOpenNotes : undefined}
       onOpenAutomations={onOpenAutomations}
@@ -14525,8 +14522,7 @@ function Workspace({
                         onPickProject={pickProject}
                         onFindInProject={onFindInProject}
                         onSearch={onOpenSearch}
-                        onOpenInbox={onOpenInbox}
-                        onOpenNotes={notesEnabled ? onOpenNotes : undefined}
+                                          onOpenNotes={notesEnabled ? onOpenNotes : undefined}
                         onZoomIn={() => {
                           const next = saveUiScale(
                             zoomInUiScale(loadUiScale()),

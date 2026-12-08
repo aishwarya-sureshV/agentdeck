@@ -278,7 +278,7 @@ const PEEK_HOLDING_MENU =
   "[data-popover-side]:not([role=tooltip]):not(:has([role=tooltip]))";
 const MAX_WIDTH = 560;
 /** Wide enough for a commit row's author, day, age, stats and id. */
-const DEFAULT_WIDTH = 320;
+const DEFAULT_WIDTH = 296;
 const REMINDERS_COLOR = "#f59e0b";
 
 let rememberedWidth = DEFAULT_WIDTH;
@@ -3735,10 +3735,10 @@ function SidebarComponent(props: Props) {
       >
         {content}
       </div>,
-      // Every sheet is followed by the same 8px: a plain gap when folded, the
+      // Every sheet is followed by the same 12px: a plain gap when folded, the
       // resize handle (same height) when open.
       collapsed ? (
-        <div key={`${path}:gap`} aria-hidden className="h-2 shrink-0" />
+        <div key={`${path}:gap`} aria-hidden className="h-3 shrink-0" />
       ) : (
         <div
           key={`${path}:resize`}
@@ -3746,7 +3746,7 @@ function SidebarComponent(props: Props) {
           aria-orientation="horizontal"
           aria-label={`Resize ${name}`}
           tabIndex={0}
-          className="group flex h-2 shrink-0 cursor-row-resize touch-none items-center justify-center"
+          className="group flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center"
           onPointerDown={(event) => startCardResize(path, event)}
           onKeyDown={(event) => {
             if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -4266,20 +4266,22 @@ function CompactProjectRail({
           active={searchActive}
           onClick={action(searchActive, onSearch)}
         />
-        <CompactRailAction
-          label={inboxUnseen ? "Inbox, new items" : "Inbox"}
-          icon={Inbox}
-          active={inboxActive}
-          dot={inboxUnseen}
-          onClick={action(inboxActive, onOpenInbox)}
-          onOpenContextMenu={(x, y) => {
-            inboxTrigger.current =
-              document.activeElement instanceof HTMLElement
-                ? document.activeElement
-                : null;
-            setInboxMenu({ x, y });
-          }}
-        />
+        {onOpenInbox ? (
+          <CompactRailAction
+            label={inboxUnseen ? "Inbox, new items" : "Inbox"}
+            icon={Inbox}
+            active={inboxActive}
+            dot={inboxUnseen}
+            onClick={action(inboxActive, onOpenInbox)}
+            onOpenContextMenu={(x, y) => {
+              inboxTrigger.current =
+                document.activeElement instanceof HTMLElement
+                  ? document.activeElement
+                  : null;
+              setInboxMenu({ x, y });
+            }}
+          />
+        ) : null}
         {onOpenNotes ? (
           <CompactRailAction
             label="Notes"
