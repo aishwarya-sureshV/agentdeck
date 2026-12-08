@@ -3758,7 +3758,7 @@ function SidebarComponent(props: Props) {
         <div
           className={
             stacked
-              ? "flex min-h-0 flex-1 flex-col overflow-y-auto pb-2"
+              ? "project-cards flex min-h-0 flex-1 flex-col overflow-y-auto pb-2"
               : "contents"
           }
         >
