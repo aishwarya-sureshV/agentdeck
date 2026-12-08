@@ -14255,7 +14255,9 @@ function Workspace({
           : undefined
       }
       explorerRootLabel={explorerRootLabel}
-      open={sessionSidebarOpen}
+      // Layout B collapsed to the icon rail shows no Workspace panel; the
+      // rail's tab icons open it as a drawer instead.
+      open={sessionSidebarOpen && (insetLayout || projectRailOpen || !compactProjectRail)}
       tab={insetLayout ? "sessions" : sidebarTab}
       onTabChange={setSidebarTab}
       rightPanel={
