@@ -1,4 +1,9 @@
 import { NO_BRANCH_LABEL } from "../../features/source-control/model/worktrees";
+import { projectCardPaths } from "./projectCards";
+import {
+  loadProjectSidebarTab,
+  saveProjectSidebarTab,
+} from "../../features/settings/model/projectSidebarTab";
 import {
   type WorktreeFocus,
   inWorktreeFocus,
@@ -387,7 +392,11 @@ type Props = {
   onOpenNotes?: () => void;
   onOpenAutomations?: () => void;
   /** Starts a session in another project's card (Layout B). */
-  onNewInProject?: (path: string) => void;
+  onNewInProject?: (path: string) => string | void;
+  /** Layout B: the projects open as full cards, and what they need. */
+  projectCards?: ProjectCardsProps;
+  /** Renders only this project's card: another open project in Layout B. */
+  cardOnly?: boolean;
   searchActive?: boolean;
   inboxActive?: boolean;
   notesActive?: boolean;
@@ -432,7 +441,25 @@ type Props = {
   monoViewActive?: boolean;
 };
 
-function SidebarComponent({
+export type ProjectCardsProps = {
+  /** Projects whose card is open, in the order they were opened. */
+  expanded: readonly string[];
+  onToggle: (path: string) => void;
+  /** Session rows for each open project other than the current one. */
+  history: ReadonlyMap<string, { sessions: SessionSummary[]; pending: boolean }>;
+  /** Opens a working-tree diff from another project's Changes tab. */
+  onOpenDiff: (
+    projectCwd: string,
+    path: string,
+    kind?: GitFileDiffKind,
+    pin?: boolean,
+  ) => void;
+};
+
+const NO_SESSIONS: SessionSummary[] = [];
+
+function SidebarComponent(props: Props) {
+  const {
   cwd,
   gitCwd,
   explorerRootLabel,
@@ -471,7 +498,7 @@ function SidebarComponent({
   onFileMoved,
   onFileDeleted,
   tab: requestedTab,
-  onTabChange,
+  onTabChange: onTabChangeProp,
   filesSearchOpen,
   onFilesSearchOpenChange,
   onOpenFilesSearch,
@@ -528,10 +555,22 @@ function SidebarComponent({
   onDismissUpdate,
   monos,
   monoViewActive = false,
-}: Props) {
+  projectCards,
+  cardOnly = false,
+  } = props;
   const trafficLightsVisible = useTrafficLightsVisible();
   const remoteProject = isRemoteProjectPath(cwd);
-  const tab: SidebarTabId = requestedTab;
+  // Another project's card keeps its own tab; the current one follows App.
+  const [ownTab, setOwnTab] = useState<SidebarTabId>(() =>
+    cardOnly ? loadProjectSidebarTab(cwd) : "sessions",
+  );
+  const tab: SidebarTabId = cardOnly ? ownTab : requestedTab;
+  const onTabChange = cardOnly
+    ? (next: SidebarTabId) => {
+        setOwnTab(next);
+        saveProjectSidebarTab(cwd, next);
+      }
+    : onTabChangeProp;
   const remote = useRemoteProjectSessions(cwd, remoteProject);
   const hostProject = remoteProject ? remoteProjectFor(cwd) : undefined;
   const remoteChange = async (
@@ -1027,15 +1066,27 @@ function SidebarComponent({
   // The card stays beside Inbox, Notes, Automations and Search, which open in
   // the main view as commits and pull requests do.
   const stacked =
-    open && railVisible && !inset && !compactRailVisible && !settingsOpen;
-  const sidebarAvailable = inset
+    cardOnly ||
+    (open && railVisible && !inset && !compactRailVisible && !settingsOpen);
+  const sidebarAvailable = cardOnly
+    ? true
+    : inset
     ? !settingsOpen
     : stacked
       ? !monoViewActive && inProject
       : !otherViewActive && !monoViewActive && inProject;
   const sidebarVisible = open && sidebarAvailable;
   // The card's chevron folds it to its header, as the Workspace one did.
-  const cardCollapsed = stacked && workspaceCollapsed;
+  // With several cards (Layout B), folding another project's card puts it
+  // back in the list above; the current one folds in place.
+  const cardOpen = projectCards
+    ? projectCards.expanded.some((path) => sameProjectPath(path, cwd))
+    : !workspaceCollapsed;
+  const cardCollapsed = stacked && !cardOpen;
+  const listFolded = stacked ? cardCollapsed : workspaceCollapsed;
+  const toggleCard = projectCards
+    ? () => projectCards.onToggle(cwd)
+    : toggleWorkspaceCollapsed;
   const codeHost = useCodeHost(stacked ? cwd : undefined);
   // With the sidebar collapsed beside the compact rail, its tab shortcuts
   // open the sidebar temporarily until the user clicks away.
@@ -2454,13 +2505,13 @@ function SidebarComponent({
   const collapseCardButton = (
     <button
       type="button"
-      aria-label={workspaceCollapsed ? "Expand project" : "Collapse project"}
-      aria-expanded={!workspaceCollapsed}
-      onClick={toggleWorkspaceCollapsed}
+      aria-label={cardCollapsed ? "Expand project" : "Collapse project"}
+      aria-expanded={!cardCollapsed}
+      onClick={toggleCard}
       className="grid size-5 shrink-0 place-items-center rounded text-content/50 hover:bg-selection-hover hover:text-content"
       data-tauri-drag-region="false"
     >
-      {workspaceCollapsed ? (
+      {cardCollapsed ? (
         <ChevronRight className="size-3.5" strokeWidth={1.75} />
       ) : (
         <ChevronDown className="size-3.5" strokeWidth={1.75} />
@@ -2476,6 +2527,14 @@ function SidebarComponent({
       }}
       className="flex shrink-0 select-none flex-col px-2.5 py-2.5"
       data-tauri-drag-region="deep"
+      // A folded card opens from anywhere on its header but its buttons.
+      onClick={
+        cardCollapsed
+          ? (event) => {
+              if (!(event.target as Element).closest("button")) toggleCard();
+            }
+          : undefined
+      }
     >
       <div className="flex min-w-0 items-center gap-1.5">
         <span className="project-card-logo grid shrink-0 place-items-center">
@@ -2485,8 +2544,9 @@ function SidebarComponent({
             mascotClassName="size-3"
           />
         </span>
-        {/* The name opens the working copies menu (worktrees). */}
-        {!remoteProject && cwd && cwd !== "~" ? (
+        {/* The name opens the working copies menu (worktrees); folded, the
+            name opens the card. */}
+        {!remoteProject && cwd && cwd !== "~" && !cardCollapsed ? (
           <SidebarWorktreeSwitcher
             worktrees
             label={projectLabel}
@@ -2724,9 +2784,12 @@ function SidebarComponent({
 
   const sidebarContent = (
     <aside
-      ref={setSidebarRef}
+      // Another project's card takes the column's width from the current one.
+      ref={cardOnly ? undefined : setSidebarRef}
       // The inset card's own edge separates it from the sidebar.
       className={`relative flex h-full min-h-0 shrink-0 flex-col${
+        cardOnly ? " w-full" : ""
+      }${
         inset
           ? " inset-sidebar overflow-x-clip"
           : stacked
@@ -2819,7 +2882,7 @@ function SidebarComponent({
       )}
       <>
         {paneHost ? null : filesPane}
-        {tab === "sessions" && cwd && cwd !== "~" && !inset && !workspaceCollapsed ? (
+        {tab === "sessions" && cwd && cwd !== "~" && !inset && !listFolded ? (
           <div className="flex h-9 shrink-0 items-center gap-1 border-b border-stroke px-2">
             <div className="relative flex h-7 min-w-0 flex-1 items-center">
               <Search className="pointer-events-none absolute left-2 size-3 shrink-0 opacity-50" />
@@ -2843,7 +2906,7 @@ function SidebarComponent({
             slideRefs.current[1] = el;
           }}
           className={`sidebar-session-scroll min-h-0 flex-1 overflow-y-auto overscroll-none ${
-            tab === "sessions" && (inset || !workspaceCollapsed) ? "" : "hidden"
+            tab === "sessions" && (inset || !listFolded) ? "" : "hidden"
           }`}
           // Marks a scrolled list straight on the element, so the header's
           // fade comes and goes without re-rendering the rows.
@@ -3376,7 +3439,7 @@ function SidebarComponent({
           onClose={() => setLinkingSession(null)}
         />
       ) : null}
-      <div
+      {cardOnly ? null : <div
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize sidebar"
@@ -3392,7 +3455,7 @@ function SidebarComponent({
         }`}
         onPointerDown={resize.onPointerDown}
         onDoubleClick={resize.onDoubleClick}
-      />
+      />}
     </aside>
   );
 
@@ -3475,11 +3538,73 @@ function SidebarComponent({
           monos={railMonos}
           column={stacked}
           onNewInProject={onNewInProject}
-          onOpenSession={onSelectLocalSession}
+          expandedPaths={projectCards?.expanded}
+          onToggleExpanded={projectCards?.onToggle}
         />
       ) : null}
     </>
   );
+
+  // Layout B: the cards stack in the order they were opened, the current
+  // project's among them; each other open project is its own card-only
+  // Sidebar keyed by path, so it keeps its state as the current one moves.
+  const cardClass = (collapsed: boolean) =>
+    collapsed ? "flex shrink-0" : "flex min-h-48 flex-1";
+  if (cardOnly) return <div className={cardClass(false)}>{sidebarContent}</div>;
+  const railProjectPaths = [...collectRailProjects(recents, cwd).keys()];
+  const cardPaths =
+    stacked && projectCards
+      ? projectCardPaths(projectCards.expanded, cwd, railProjectPaths)
+      : [cwd];
+  const cards = cardPaths.flatMap((path) => {
+    if (sameProjectPath(path, cwd)) {
+      return sidebarVisible
+        ? [
+            <div
+              key="current"
+              className={stacked ? cardClass(cardCollapsed) : "contents"}
+            >
+              {sidebarContent}
+            </div>,
+          ]
+        : [];
+    }
+    if (monoViewActive || !projectCards || !looksLikeProject(path)) return [];
+    const card = projectCards.history.get(path);
+    return [
+      <SidebarComponent
+        {...props}
+        key={path}
+        cardOnly
+        cwd={path}
+        gitCwd={undefined}
+        explorerRootLabel={undefined}
+        onSelectWorkspace={undefined}
+        workspaceSwitchPending={false}
+        workspaceSwitchError={undefined}
+        sessions={card?.sessions ?? NO_SESSIONS}
+        pending={card?.pending ?? true}
+        status="idle"
+        openSessions={NO_SESSIONS}
+        filesSearchOpen={false}
+        onFilesSearchOpenChange={() => {}}
+        onOpenFilesSearch={undefined}
+        searchFocusToken={0}
+        onSessionNavigationOrder={undefined}
+        onNew={() => onNewInProject?.(path)}
+        onOpenDiff={(file, kind, pin) =>
+          projectCards.onOpenDiff(path, file, kind, pin)
+        }
+        // ponytail: commits and "all changes" open for the current project
+        // only; open a session in this project first.
+        onOpenAllChanges={undefined}
+        onOpenCommit={undefined}
+        selectedDiffPath={undefined}
+        selectedDiffKind={undefined}
+        selectedCommitSha={undefined}
+      />,
+    ];
+  });
 
   return (
     <div
@@ -3510,16 +3635,18 @@ function SidebarComponent({
         >
           {rails}
         </div>
-        {sidebarVisible ? (
-          <div className={stacked ? "flex min-h-0 flex-1" : "contents"}>
-            {sidebarContent}
-          </div>
-        ) : stacked ? (
-          <div className="min-h-0 flex-1" />
-        ) : null}
+        <div
+          className={
+            stacked
+              ? "flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto"
+              : "contents"
+          }
+        >
+          {cards}
+        </div>
         {stacked ? (
           <RailBottomBar
-            projectPaths={[...collectRailProjects(recents, cwd).keys()]}
+            projectPaths={railProjectPaths}
             inboxUnseen={inboxUnseen}
             onOpenInbox={onOpenInbox}
             inboxActive={inboxActive}

@@ -203,6 +203,12 @@ import {
   type SidebarTabId,
 } from "../features/settings/model/appearance";
 import {
+  loadExpandedProjects,
+  saveExpandedProjects,
+  toggleProjectPath,
+  withProjectPath,
+} from "./shell/projectCards";
+import {
   loadProjectSidebarTab,
   saveProjectSidebarTab,
 } from "../features/settings/model/projectSidebarTab";
@@ -2161,6 +2167,40 @@ function Workspace({
     activeFile?.projectCwd ?? activeFile?.cwd ?? active?.cwd ?? projectCwd;
   const sidebarCwdRef = useRef(sidebarCwd);
   sidebarCwdRef.current = sidebarCwd;
+  // Layout B: projects open as full cards in the sidebar, in the order they
+  // were opened. A project joins them when it becomes the current one.
+  const [expandedProjects, setExpandedProjects] =
+    useState<readonly string[]>(loadExpandedProjects);
+  const expandedProjectsRef = useRef(expandedProjects);
+  expandedProjectsRef.current = expandedProjects;
+  const onToggleProjectCard = useCallback((path: string) => {
+    setExpandedProjects((current) => {
+      const next = toggleProjectPath(current, path);
+      saveExpandedProjects(next);
+      return next;
+    });
+  }, []);
+  useEffect(() => {
+    if (!looksLikeProject(sidebarCwd)) return;
+    setExpandedProjects((current) => {
+      const next = withProjectPath(current, sidebarCwd);
+      if (next !== current) saveExpandedProjects(next);
+      return next;
+    });
+  }, [sidebarCwd]);
+  /** History rows are kept for the current project and the open cards. */
+  const shownInSidebar = (cwd: string) =>
+    cwd === sidebarCwdRef.current ||
+    expandedProjectsRef.current.some((path) => sameProjectPath(path, cwd));
+  const projectCardsShown =
+    !insetLayout && projectRailOpen && sessionSidebarOpen;
+  const otherCardKey = projectCardsShown
+    ? expandedProjects
+        .filter(
+          (path) => !sameProjectPath(path, sidebarCwd) && looksLikeProject(path),
+        )
+        .join("\0")
+    : "";
   // Each inset space is one project, so its Inbox, Notes and Automations (and
   // the Inbox dot) show that project's items; the classic layout shows all.
   const appViewScope =
@@ -2634,7 +2674,7 @@ function Workspace({
           }),
         );
       }
-      if (cwd !== sidebarCwdRef.current) return;
+      if (!shownInSidebar(cwd)) return;
       setHistory((current) => replaceProjectHistory(current, cwd, rows));
       setLoadedProjects((prev) =>
         prev.has(key) ? prev : new Set(prev).add(key),
@@ -2653,6 +2693,17 @@ function Workspace({
     const timer = window.setInterval(() => void refreshHistory(sidebarCwd), 5000);
     return () => window.clearInterval(timer);
   }, [sidebarCwd, refreshHistory]);
+
+  // The other open cards list and import their sessions the same way.
+  useEffect(() => {
+    if (!otherCardKey) return;
+    const refresh = () => {
+      for (const path of otherCardKey.split("\0")) void refreshHistory(path);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => window.clearInterval(timer);
+  }, [otherCardKey, refreshHistory]);
 
   useEffect(() => {
     if (!inboxViewOpen) return;
@@ -2689,7 +2740,7 @@ function Workspace({
       .then((summary) => {
         if (!summary) return;
         lastPersisted.current.set(session.id, fingerprint);
-        if (summary.cwd === sidebarCwdRef.current) {
+        if (shownInSidebar(summary.cwd)) {
           setHistory((current) => mergeProjectHistorySummary(current, summary));
         }
       })
@@ -4526,15 +4577,16 @@ function Workspace({
       session?: { sessionId: string; cwd: string },
       changeKind?: GitFileDiffKind,
       pin = false,
-      options?: { exact?: boolean },
+      // `cwd`: another project's card (Layout B) opens its own diff.
+      options?: { exact?: boolean; cwd?: string },
     ) => {
       revealWorkspace();
       void (async () => {
-        const diffCwd = session?.cwd ?? gitCwdRef.current;
+        const diffCwd = session?.cwd ?? options?.cwd ?? gitCwdRef.current;
         const diffProjectCwd = session
           ? sessionsRef.current.find((entry) => entry.id === session.sessionId)
               ?.cwd
-          : sidebarCwdRef.current;
+          : (options?.cwd ?? sidebarCwdRef.current);
         const resolved = path
           ? options?.exact
             ? path
@@ -12149,6 +12201,48 @@ function Workspace({
     sidebarHistoryRows,
     sameSessionSummaries,
   );
+  const projectCardHistory = useMemo(
+    () =>
+      new Map(
+        (otherCardKey ? otherCardKey.split("\0") : []).map((path) => [
+          path,
+          {
+            sessions: historyWithLiveSessions(
+              history,
+              promptableSessions,
+              path,
+              { repo: projectName(path) },
+              orchestrationRuns,
+            ),
+            pending: !loadedProjects.has(normalizeProjectPath(path)),
+          },
+        ]),
+      ),
+    [otherCardKey, history, promptableSessions, orchestrationRuns, loadedProjects],
+  );
+  const onOpenProjectDiff = useCallback(
+    (projectCwd: string, path: string, kind?: GitFileDiffKind, pin?: boolean) =>
+      onOpenDiff(path, undefined, kind, pin, { exact: true, cwd: projectCwd }),
+    [onOpenDiff],
+  );
+  const projectCards = useMemo(
+    () =>
+      projectCardsShown
+        ? {
+            expanded: expandedProjects,
+            onToggle: onToggleProjectCard,
+            history: projectCardHistory,
+            onOpenDiff: onOpenProjectDiff,
+          }
+        : undefined,
+    [
+      projectCardsShown,
+      expandedProjects,
+      onToggleProjectCard,
+      projectCardHistory,
+      onOpenProjectDiff,
+    ],
+  );
   const {
     unseen: inboxUnseen,
     linkedSessionUpdateIds,
@@ -14240,6 +14334,7 @@ function Workspace({
       onOpenNotes={notesEnabled ? onOpenNotes : undefined}
       onOpenAutomations={onOpenAutomations}
       onNewInProject={newSessionIn}
+      projectCards={projectCards}
       searchActive={searchViewOpen}
       inboxActive={inboxViewOpen}
       notesActive={notesViewOpen}
