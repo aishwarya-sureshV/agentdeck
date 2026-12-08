@@ -3550,7 +3550,15 @@ function SidebarComponent(props: Props) {
   // Sidebar keyed by path, so it keeps its state as the current one moves.
   const cardClass = (collapsed: boolean) =>
     collapsed ? "flex shrink-0" : "flex min-h-48 flex-1";
-  if (cardOnly) return <div className={cardClass(false)}>{sidebarContent}</div>;
+  // contain:inline-size: another project's card takes the column's width (set
+  // by the current card's resize handle) and never widens it with its content.
+  if (cardOnly) {
+    return (
+      <div className={`${cardClass(false)} [contain:inline-size]`}>
+        {sidebarContent}
+      </div>
+    );
+  }
   const railProjectPaths = [...collectRailProjects(recents, cwd).keys()];
   const cardPaths =
     stacked && projectCards
