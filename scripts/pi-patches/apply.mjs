@@ -17,7 +17,71 @@ function piDist() {
   return join(dir, "dist");
 }
 
+const bundleChunks = (dist, anchor) =>
+  readdirSync(join(dist, "bundle/chunks"))
+    .map((f) => join(dist, "bundle/chunks", f))
+    .filter((f) => readFileSync(f, "utf8").includes(anchor));
+
 const PATCHES = [
+  {
+    name: "preview-lines",
+    why: "Keep collapsed tool previews to three lines.",
+    find: (dist) => bundleChunks(dist, "function formatFindResult("),
+    edits: [
+      ["var BASH_PREVIEW_LINES=5,", "var BASH_PREVIEW_LINES=3,"],
+      ...[["Find", 20], ["Grep", 15], ["Ls", 20]].map(([tool, limit]) => {
+        const prefix = `function format${tool}Result(result,options,theme2,showImages){let output=getTextOutput(result,showImages).trim(),text="";if(output){let lines=output.split(\`\n\`),maxLines=options.expanded?lines.length:`;
+        return [prefix + limit, prefix + 3];
+      }),
+      ...["trimTrailingEmptyLines(renderedLines)", "trimTrailingEmptyLines2(renderedLines),totalLines=lines.length"].map((prefix) => {
+        const anchor = `${prefix},maxLines=options.expanded?lines.length:`;
+        return [anchor + 10, anchor + 3];
+      }),
+    ],
+  },
+  {
+    name: "shell-preview-lines",
+    why: "Keep collapsed interactive shell previews to three lines.",
+    find: (dist) => bundleChunks(dist, "BashExecutionComponent=class"),
+    edits: [["var PREVIEW_LINES=20,BashExecutionComponent=class", "var PREVIEW_LINES=3,BashExecutionComponent=class"]],
+  },
+  {
+    name: "tool-headers",
+    why: "Show Claude-style tool call headers.",
+    find: (dist) => bundleChunks(dist, "function formatEditCall("),
+    edits: [
+      ...[["edit", "Update"], ["read", "Read"], ["write", "Write"], ["ls", "List"]].map(([tool, verb]) => [
+        '${theme2.fg("toolTitle",theme2.bold("' + tool + '"))} ${pathDisplay}',
+        '${theme2.fg("toolTitle",theme2.bold("' + verb + '"))+theme2.fg("toolTitle","(")}${pathDisplay}${theme2.fg("toolTitle",")")}',
+      ]),
+      ['theme.bold(`${prompt} ${commandDisplay}`))+timeoutSuffix', 'theme.bold(`Bash(${commandDisplay})`))+timeoutSuffix'],
+      ...[["find", "Glob", 'pattern||""'], ["grep", "Grep", '`/${pattern||""}/`']].map(([tool, verb, pattern]) => [
+        `theme2.fg("toolTitle",theme2.bold("${tool}"))+" "+(pattern===null?invalidArg:theme2.fg("accent",${pattern}))`,
+        `theme2.fg("toolTitle",theme2.bold("${verb}"))+theme2.fg("toolTitle","(")+(pattern===null?invalidArg:theme2.fg("accent",${pattern}))+theme2.fg("toolTitle",")")`,
+      ]),
+    ],
+  },
+  {
+    name: "edit-diff-summary",
+    why: "Show added and removed line counts above edit diffs.",
+    find: (dist) => bundleChunks(dist, "function formatEditResult("),
+    edits: [
+      ["function formatEditResult(", `function renderEditDiffWithSummary(diff,theme,options){
+        const lines=diff.split("\\n"), added=lines.filter(line=>line.startsWith("+")).length, removed=lines.filter(line=>line.startsWith("-")).length;
+        const parts=[added&&("added "+added+" line"+(added===1?"":"s")),removed&&("removed "+removed+" line"+(removed===1?"":"s"))].filter(Boolean);
+        const summary=parts.join(", ");
+        return (summary?theme.fg("muted","└ "+summary[0].toUpperCase()+summary.slice(1))+"\\n":"")+renderDiff(diff,options);
+      }function formatEditResult(`],
+      ["return renderDiff(resultDiff,{filePath:rawPath??void 0})", "return renderEditDiffWithSummary(resultDiff,theme2,{filePath:rawPath??void 0})"],
+      [":renderDiff(component.preview.diff)", ":renderEditDiffWithSummary(component.preview.diff,theme2)"],
+    ],
+  },
+  {
+    name: "edit-diff-context",
+    why: "Show three context lines in edit diffs.",
+    find: (dist) => bundleChunks(dist, "function generateEditDiff("),
+    edits: [["function generateEditDiff(path11,baseContent,newContent,replacements,contextLines=4)", "function generateEditDiff(path11,baseContent,newContent,replacements,contextLines=3)"]],
+  },
   {
     name: "package-banner-at-start",
     why: "The 'Package Updates Available' banner shows only in a brand-new session, at the top; never after a turn or on resume.",
@@ -26,7 +90,6 @@ const PATCHES = [
       readdirSync(join(dist, "bundle/chunks"))
         .map((f) => join(dist, "bundle/chunks", f))
         .filter((f) => readFileSync(f, "utf8").includes("showPackageUpdateNotification(packages")),
-    done: "packageBannerFresh",
     edits: [
       [
         "this.checkForPackageUpdates().then(updates=>{updates.length>0&&this.showPackageUpdateNotification(updates)})",
@@ -56,7 +119,7 @@ for (const patch of PATCHES) {
   }
   for (const file of files) {
     let text = readFileSync(file, "utf8");
-    if (text.includes(patch.done)) {
+    if (patch.edits.every(([, after]) => text.split(after).length === 2)) {
       console.log(`ok   ${patch.name}: already applied (${file})`);
       continue;
     }

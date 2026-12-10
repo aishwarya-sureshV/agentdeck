@@ -12,7 +12,8 @@ Covers `pi update`, `pi update --extensions`, `brew upgrade`, `npm i -g
 1. Do the update.
 2. Run `node scripts/pi-patches/apply.mjs` (from this repo; any cwd works if you
    give the full path `~/Documents/agentdeck/scripts/pi-patches/apply.mjs`).
-3. Every line must say `ok` or `done`. Restart open pi sessions to load them.
+3. Every bundled patch must report `ok` or `done`. Treat legacy-script
+   warnings separately; they do not verify the bundle. Restart open pi sessions.
 4. Any `FAIL` means pi's code moved. Do not skip it:
    - Find the new code by the behaviour described below (grep the bundle for the
      anchor strings' distinctive parts, e.g. `showPackageUpdateNotification`).
@@ -31,12 +32,13 @@ Facts that bite:
 | Patch | Behaviour | Where |
 |---|---|---|
 | `package-banner-at-start` | "Package Updates Available" shows only in a brand-new session, at the top: never after a turn, never when a session is resumed (`pi --session`, e.g. a session dragged into a pane). The npm check is async and used to append the banner wherever the chat had got to; now it records `chatContainer.children.length` when the check starts and splices the banner in there. | `apply.mjs` |
-| Claude-style UI | Tool-call headers, diff context lines, add/remove summary. | `~/.pi/patch-claude-style-ui.sh` (run by `apply.mjs`) |
-| Preview lines | Compact tool-preview line counts. | `~/.pi/patch-preview-lines.sh` (run by `apply.mjs`) |
+| Claude-style UI | Tool-call headers, diff context lines, add/remove summary. | `apply.mjs` |
+| Preview lines | Compact tool and interactive shell previews. | `apply.mjs` |
 
-The two `~/.pi/*.sh` scripts predate pi's bundled build and patch the
-unbundled `dist/` files. If their behaviour is missing in pi, port them into
-`apply.mjs` against the bundle the same way.
+The runner also invokes the two legacy `~/.pi/*.sh` scripts for unbundled
+`dist/` files. Their output does not verify bundled pi. Extra Claude-style
+changes in the legacy script (such as grouped tool runs, turn timing, and
+conversation spacing) have not been ported to the bundle.
 
 ## When you update monocode
 
@@ -54,6 +56,6 @@ This repo is a full fork: `origin` = the owner's repo, `upstream` = monocode.
 
 ## Adding a new local patch
 
-Patching pi: add it to `PATCHES` in `apply.mjs` (anchors that match exactly
-once, plus a `done` marker string) and a row to the table above. Changing
+Patching pi: add it to `PATCHES` in `apply.mjs` (before and after anchors that each match exactly
+once in their respective versions) and a row to the table above. Changing
 monocode: commit it here and add it to the list under "When you update monocode".
