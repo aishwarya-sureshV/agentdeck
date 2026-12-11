@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
 import { ChevronDown } from "../../shared/ui/icons";
 import { Popover } from "../../shared/ui/Popover";
-import { projectName } from "../../shared/lib/paths";
+import { projectKey, projectName } from "../../shared/lib/paths";
 import { sameProjectPath } from "../../features/projects/model/recents";
 import { CurrentProjectIcon } from "../../features/projects/ui/CurrentProjectIcon";
+import { useProjectAppearance } from "../../features/projects/hooks/useProjectAppearance";
+import { resolveTabGroupColor } from "../../features/workspace/model/tabGroups";
 
 export type ProjectTabCount = { path: string; count: number };
 
@@ -23,12 +25,14 @@ export function ProjectCrumb({
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const name = projectName(cwd) || cwd;
+  const { groupColors, groupCustomColors } = useProjectAppearance();
+  const color = resolveTabGroupColor(projectKey(cwd), groupColors, groupCustomColors, projectName(cwd));
   const close = () => {
     setOpen(false);
     trigger.current?.focus();
   };
   return (
-    <div className="flex shrink-0 items-center pl-1.5" data-tauri-drag-region="false">
+    <div className="flex shrink-0 items-center self-center pr-1.5 pl-1" data-tauri-drag-region="false">
       <button
         ref={trigger}
         type="button"
@@ -37,17 +41,14 @@ export function ProjectCrumb({
         aria-label={`Project: ${name}`}
         title={cwd}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-7.5 max-w-56 items-center gap-1.5 rounded-lg px-1.5 text-content hover:bg-content/8 aria-expanded:bg-content/8"
+        // The project's own colour, tinted, so it reads as the project and not a tab.
+        style={{ background: `color-mix(in srgb, ${color} 14%, transparent)` }}
+        className="flex h-6.5 max-w-48 items-center gap-1.5 rounded-md pr-1.5 pl-1 text-content hover:brightness-125 aria-expanded:brightness-125"
       >
-        <CurrentProjectIcon cwd={cwd} className="size-[18px]" mascotClassName="size-4" />
-        <span className="min-w-0 truncate text-[14.5px] font-bold tracking-[-0.01em]">
-          {name}
-        </span>
-        <ChevronDown className="size-3.5 shrink-0 text-content/60" strokeWidth={1.75} aria-hidden />
+        <CurrentProjectIcon cwd={cwd} className="size-4.5" mascotClassName="size-3" />
+        <span className="min-w-0 truncate text-[13px] font-semibold">{name}</span>
+        <ChevronDown className="size-3 shrink-0 text-content/45" strokeWidth={1.75} aria-hidden />
       </button>
-      <span aria-hidden className="mx-0.5 text-lg font-light text-content/25 select-none">
-        /
-      </span>
       {open ? (
         <Popover
           anchor={trigger}

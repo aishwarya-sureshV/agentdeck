@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -8,7 +9,7 @@ import {
 import { ChevronDown, FolderPlus, Terminal } from "../../../shared/ui/icons";
 import { Popover } from "../../../shared/ui/Popover";
 import { projectName } from "../../../shared/lib/paths";
-import { pickFolders } from "../../../platform/tauri/fs";
+import { homeDir, pickFolders } from "../../../platform/tauri/fs";
 import { loadRecents, sameProjectPath } from "../../projects/model/recents";
 import { CurrentProjectIcon } from "../../projects/ui/CurrentProjectIcon";
 import { HARNESS_TITLE, type HarnessId } from "../model/session";
@@ -100,6 +101,10 @@ export function AgentPicker({
   const chip = useRef<HTMLButtonElement>(null);
   const [folder, setFolder] = useState(project);
   const [open, setOpen] = useState(false);
+  const [home, setHome] = useState("");
+  useEffect(() => {
+    if (open && !home) void homeDir().then(setHome).catch(() => {});
+  }, [open, home]);
   const folders = useMemo(() => {
     if (!open) return [];
     const paths = [project, ...loadRecents().map((recent) => recent.path)];
@@ -209,6 +214,14 @@ export function AgentPicker({
             />
           ))}
           <div className="mx-2 my-1.5 border-t border-content/[0.07]" />
+          {home ? (
+            <MenuRow
+              icon={<span className="grid size-4 place-items-center text-[13px] text-content/55">~</span>}
+              title="Home folder"
+              detail={home}
+              onClick={() => choose(home)}
+            />
+          ) : null}
           <MenuRow
             icon={<FolderPlus className="size-4 text-content/55" strokeWidth={1.75} aria-hidden />}
             title="Open folder…"

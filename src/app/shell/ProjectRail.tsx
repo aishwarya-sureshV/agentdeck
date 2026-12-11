@@ -528,7 +528,7 @@ export function ProjectRail({
               lockOverscroll(el);
               scrollRef.current = el;
             }}
-            className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-none ${column ? "pb-3" : "pb-2"}`}
+            className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-none pb-2`}
           >
             {monos ? <MonoRailSection {...monos} /> : null}
 
@@ -752,7 +752,7 @@ function ProjectSection({
         </p>
       ) : null}
       {/* Layout B: folded projects are sheets, spaced like the open ones. */}
-      <div className={`flex flex-col px-2 ${folded ? "gap-3 pt-2" : "gap-px"}`}>
+      <div className={`flex flex-col px-2 ${folded ? `gap-3 ${items.length ? "pt-2" : ""}` : "gap-px"}`}>
         {items.map((item) => (
           <ProjectCard
             key={item.path}
