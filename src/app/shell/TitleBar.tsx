@@ -41,6 +41,7 @@ import { useTabCloseMotion } from "../../features/workspace/hooks/useTabCloseMot
 import { TabWidthMotion } from "./ClosingTab";
 import { FileTypeIcon } from "../../features/files/ui/FileTypeIcon";
 import { HarnessIcon } from "../../features/sessions/ui/HarnessIcon";
+import { ProjectCrumb, type ProjectTabCount } from "./ProjectCrumb";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TerminalSpinner } from "../../features/sessions/ui/TerminalSpinner";
 import { TabLabel } from "../../shared/ui/TabLabel";
@@ -179,6 +180,8 @@ type Props = {
   onPinFile?: (fileId: string) => void;
   recents?: RecentProject[];
   onSelectProject?: (path: string) => void;
+  /** Projects with open tabs, the current one first: the crumb before the tabs. */
+  projectTabs?: ProjectTabCount[];
 };
 
 function sessionMeta(tab: Tab): string {
@@ -787,6 +790,7 @@ function TitleBarComponent({
   onPlaceOnPane,
   onPinFile,
   recents = [],
+  projectTabs,
   onSelectProject,
 }: Props) {
   const trafficLightsVisible = useTrafficLightsVisible();
@@ -1258,6 +1262,10 @@ function TitleBarComponent({
         ) : mono && !inset ? (
           <MonoTitle look={mono.look} state={mono.state} />
         ) : (
+          <>
+          {projectTabs?.length && onSelectProject && !inset ? (
+            <ProjectCrumb cwd={cwd} projects={projectTabs} onSelect={onSelectProject} />
+          ) : null}
           <div
             className="relative h-full min-w-0 flex-1 overflow-hidden"
             onWheel={(event) => {
@@ -1361,6 +1369,18 @@ function TitleBarComponent({
                 >
                   <Plus className="size-3.5" strokeWidth={1.75} />
                 </button>
+              ) : showSplit && onNewSessionIn && cwd && cwd !== "~" ? (
+                // The new tab's folder chip picks another folder.
+                <button
+                  type="button"
+                  title={`New session (${MOD}T)`}
+                  aria-label="New session"
+                  data-tauri-drag-region="false"
+                  onClick={() => onNewSessionIn(cwd)}
+                  className="ml-0.5 grid size-7 shrink-0 place-items-center rounded-md text-content/50 hover:bg-content/10 hover:text-content"
+                >
+                  <Plus className="size-3.5" strokeWidth={1.75} />
+                </button>
               ) : showSplit && onNewSessionIn ? (
                 // cwd "" lists every recent project, the current one included.
                 <CwdPicker
@@ -1376,6 +1396,7 @@ function TitleBarComponent({
               ) : null}
             </div>
           </div>
+          </>
         )}
 
         {!IS_MAC && !IS_WIN && !content ? (

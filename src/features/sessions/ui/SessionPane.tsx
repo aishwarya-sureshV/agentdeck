@@ -1,4 +1,7 @@
 import { GripVertical, X } from "../../../shared/ui/icons";
+import { CurrentProjectIcon } from "../../projects/ui/CurrentProjectIcon";
+import { sameProjectPath } from "../../projects/model/recents";
+import { projectName } from "../../../shared/lib/paths";
 import { SessionTerminal } from "./SessionTerminal";
 import { HarnessIcon } from "./HarnessIcon";
 import { useTerminalStatus } from "../../terminal/model/terminalStatus";
@@ -138,6 +141,9 @@ export type SessionPaneProps = {
   focused: boolean;
   addToChatTarget?: boolean;
   inSplit: boolean;
+  /** The project in view; a split pane from another one offers to open it. */
+  currentProject?: string;
+  onOpenInProject?: (path: string) => void;
   composerFocused: boolean;
   composerFocusToken?: number;
   onShowMonoActivity?: (
@@ -318,6 +324,8 @@ const LocalSessionPane = memo(function LocalSessionPane({
   focused,
   addToChatTarget = focused,
   inSplit,
+  currentProject,
+  onOpenInProject,
   composerFocused,
   composerFocusToken,
   recents,
@@ -856,12 +864,51 @@ const LocalSessionPane = memo(function LocalSessionPane({
           {session.providerSessionId || !isEmpty ? (
             <HarnessIcon harness={session.harness} className="size-3.5 shrink-0" />
           ) : null}
+          {looksLikeProject(session.cwd) ? (
+            <span
+              className="flex min-w-0 shrink items-center gap-1.5 text-xs"
+              title={session.worktreeCwd ?? session.cwd}
+            >
+              <CurrentProjectIcon
+                cwd={session.cwd}
+                className="size-3.5"
+                mascotClassName="size-3"
+              />
+              <span className="truncate font-semibold text-content">
+                {projectName(session.cwd)}
+              </span>
+              <span className="text-content/35">›</span>
+              {session.branch ? (
+                <>
+                  <span className="truncate text-content/55">{session.branch}</span>
+                  <span className="text-content/35">›</span>
+                </>
+              ) : null}
+            </span>
+          ) : null}
           <span
             className="min-w-0 flex-1 truncate text-xs text-content"
             title={title}
           >
             {title}
           </span>
+          {onOpenInProject &&
+          currentProject &&
+          looksLikeProject(session.cwd) &&
+          !sameProjectPath(session.cwd, currentProject) ? (
+            <button
+              type="button"
+              data-no-drag
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenInProject(session.cwd);
+              }}
+              className="flex h-5 shrink-0 items-center rounded-md bg-content/7 px-1.5 text-[11px] text-content/70 hover:bg-content/12 hover:text-content"
+            >
+              Open in {projectName(session.cwd)} ↗
+            </button>
+          ) : null}
           <PaneStatus sessionId={session.id} />
           <button
             type="button"

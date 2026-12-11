@@ -160,7 +160,11 @@ import type {
   LinkedWorkItem,
 } from "../../features/sessions/model/session";
 import type { LiveAgent } from "../../features/sessions/model/liveAgents";
-import type { SessionSummary } from "../../features/sessions/data/sessionStore";
+import {
+  listSessionsByProject,
+  type SessionSummary,
+} from "../../features/sessions/data/sessionStore";
+import { projectName } from "../../shared/lib/paths";
 import {
   keybindingShortcutLabel,
   subscribeKeybindings,
@@ -198,6 +202,8 @@ import { HarnessIcon } from "../../features/sessions/ui/HarnessIcon";
 import { SessionCardPreview } from "../../features/sessions/ui/SessionCardPreview";
 import { LiveAgentsPreview } from "../../features/sessions/ui/LiveAgentsPreview";
 import { ProjectRail, RailBottomBar } from "./ProjectRail";
+import { AgentMenuButton } from "../../features/sessions/ui/AgentPicker";
+import { presetAgent } from "../../features/sessions/model/agentStart";
 import { formatRelative } from "../../shared/lib/relativeAge";
 import {
   CommitsSection,
@@ -2639,7 +2645,7 @@ function SidebarComponent(props: Props) {
             className="grid size-6 shrink-0 place-items-center rounded-md text-content/50 hover:bg-content/8 hover:text-content disabled:opacity-40 aria-expanded:bg-content/10 aria-expanded:text-content"
           />
         ) : null}
-        <WorkspaceTitleActions onNew={onNew} />
+        <WorkspaceTitleActions cwd={cwd} onNew={onNew} />
         {collapseCardButton}
       </div>
       {branchStatus?.branch && !cardCollapsed ? (
@@ -2703,7 +2709,7 @@ function SidebarComponent(props: Props) {
           </span>
         )}
       </div>
-      <WorkspaceTitleActions onNew={onNew} />
+      <WorkspaceTitleActions cwd={cwd} onNew={onNew} />
       {headerProjectMenu.element}
     </div>
   );
@@ -3562,6 +3568,8 @@ function SidebarComponent(props: Props) {
           titleBarAbove={titleBarAbove}
           monos={railMonos}
           monoViewActive={monoViewActive}
+          minimal
+          isProjectBusy={(path) => projectPathBusy(busyProjectPaths, path)}
         />
       ) : null}
       {railMounted.current && onSelectProject && onOpenProject ? (
@@ -3618,6 +3626,7 @@ function SidebarComponent(props: Props) {
   // card-only Sidebar keyed by path, so it keeps its state as the current one
   // moves.
   const railProjectPaths = [...collectRailProjects(recents, cwd).keys()];
+  const [recentsOpen, setRecentsOpen] = useState(false);
   const cardPaths =
     stacked && projectCards && !cardOnly
       ? projectCardPaths(projectCards.expanded, cwd, railProjectPaths)
@@ -3799,11 +3808,24 @@ function SidebarComponent(props: Props) {
               : "contents"
           }
         >
-          {cards}
+          {recentsOpen ? (
+            <RecentSessions
+              projectPaths={railProjectPaths}
+              activeSessionId={activeSessionId}
+              busySessionIds={busySessionIds}
+              approvalSessionIds={approvalSessionIds}
+              onSelect={onSelectSession}
+              onClose={() => setRecentsOpen(false)}
+            />
+          ) : (
+            cards
+          )}
         </div>
         {stacked ? (
           <RailBottomBar
             projectPaths={railProjectPaths}
+            onToggleRecents={() => setRecentsOpen((open) => !open)}
+            recentsActive={recentsOpen}
             inboxUnseen={inboxUnseen}
             onOpenInbox={onOpenInbox}
             inboxActive={inboxActive}
@@ -4075,7 +4097,12 @@ function CompactProjectRail({
   titleBarAbove,
   monos,
   monoViewActive = false,
+  minimal = false,
+  isProjectBusy,
 }: {
+  /** Collapsed: the expand button, each project's icon, Notes and Automations. */
+  minimal?: boolean;
+  isProjectBusy?: (path: string) => boolean;
   cwd: string;
   recents: RecentProject[];
   busy: boolean;
@@ -4149,6 +4176,55 @@ function CompactProjectRail({
     onTabChange(nextTab);
   };
   const railTooltip = useRailTooltip();
+
+  if (minimal) {
+    return (
+      <nav
+        aria-label="Project shortcuts"
+        data-compact-project-rail
+        {...railTooltip.handlers}
+        className="sidebar-glass relative flex h-full w-12 shrink-0 flex-col items-center gap-1.5 py-2"
+      >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-0 right-0 bottom-0 w-px bg-stroke"
+        />
+        <CompactRailAction
+          label="Expand sidebar"
+          icon={PanelLeft}
+          onClick={onTogglePanel}
+        />
+        <span aria-hidden className="my-0.5 h-px w-6 shrink-0 bg-stroke" />
+        <div role="group" aria-label="Projects" className="flex flex-col items-center gap-1.5">
+          {[...collectRailProjects(recents, cwd).keys()].map((path) => (
+            <CompactRailProject
+              key={path}
+              path={path}
+              active={sameProjectPath(path, cwd)}
+              busy={isProjectBusy?.(path) ?? false}
+              onSelect={() => onSelectProject?.(path)}
+            />
+          ))}
+        </div>
+        <span aria-hidden className="my-0.5 h-px w-6 shrink-0 bg-stroke" />
+        {onOpenNotes ? (
+          <CompactRailAction
+            label="Notes"
+            icon={StickyNote}
+            active={notesActive}
+            onClick={action(notesActive, onOpenNotes)}
+          />
+        ) : null}
+        <CompactRailAction
+          label="Automations"
+          icon={Zap}
+          active={automationsActive}
+          onClick={action(automationsActive, onOpenAutomations)}
+        />
+        {railTooltip.tooltip}
+      </nav>
+    );
+  }
 
   return (
     <nav
@@ -4320,6 +4396,39 @@ function CompactProjectRail({
       ) : null}
       {railTooltip.tooltip}
     </nav>
+  );
+}
+
+/** One project's icon in the collapsed layout B rail. */
+function CompactRailProject({
+  path,
+  active,
+  busy,
+  onSelect,
+}: {
+  path: string;
+  active: boolean;
+  busy: boolean;
+  onSelect: () => void;
+}) {
+  const label = useProjectLabel(path);
+  return (
+    <button
+      type="button"
+      aria-label={busy ? `${label}, working` : label}
+      aria-current={active ? "true" : undefined}
+      data-rail-tip={label}
+      data-tauri-drag-region="false"
+      onClick={active ? undefined : onSelect}
+      className={`relative grid size-8 place-items-center rounded-lg ${
+        active ? "bg-content/10" : "opacity-70 hover:bg-content/6 hover:opacity-100"
+      }`}
+    >
+      <CurrentProjectIcon cwd={path} busy={busy} className="size-5" mascotClassName="size-3.5" />
+      {busy && !active ? (
+        <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />
+      ) : null}
+    </button>
   );
 }
 
@@ -4876,18 +4985,31 @@ function SidebarNavList({
   );
 }
 
-function WorkspaceTitleActions({ onNew }: { onNew?: () => void }) {
+/** The card's +: the folder is known, so it opens straight to the agents. */
+function WorkspaceTitleActions({
+  cwd,
+  onNew,
+}: {
+  cwd: string;
+  onNew?: () => string | void;
+}) {
   if (!onNew) return null;
   return (
     <div
       className="flex shrink-0 items-center gap-0.5"
       data-tauri-drag-region="false"
     >
-      {onNew ? (
-        <IconButton label={`New session (${MOD}T)`} onClick={onNew}>
-          <Plus className="size-3.5" strokeWidth={1.75} />
-        </IconButton>
-      ) : null}
+      <AgentMenuButton
+        folder={cwd}
+        label={`New session (${MOD}T)`}
+        className="grid size-6 place-items-center rounded-md text-content/50 hover:bg-content/10 hover:text-content aria-expanded:bg-content/10 aria-expanded:text-content"
+        onPick={(harness) => {
+          const sessionId = onNew();
+          if (sessionId) presetAgent(sessionId, harness);
+        }}
+      >
+        <Plus className="size-3.5" strokeWidth={1.75} />
+      </AgentMenuButton>
     </div>
   );
 }
@@ -5242,6 +5364,105 @@ const SESSION_INSERT_WINDOW_MS = 15_000;
 type SessionInsertMotion = { cwd: string; seen: Set<string> };
 
 /** List row that grows open when a new session lands, pushing rows below it down. */
+const RECENTS_PAGE = 20;
+
+/** Every project's sessions, newest first, in the project list's own rows. */
+function RecentSessions({
+  projectPaths,
+  activeSessionId,
+  busySessionIds,
+  approvalSessionIds,
+  onSelect,
+  onClose,
+}: {
+  projectPaths: string[];
+  activeSessionId?: string | null;
+  busySessionIds: Set<string>;
+  approvalSessionIds: Set<string>;
+  onSelect: (sessionId: string) => void;
+  onClose: () => void;
+}) {
+  const [rows, setRows] = useState<SessionSummary[] | null>(null);
+  const [shown, setShown] = useState(RECENTS_PAGE);
+  const [now] = useState(() => Date.now());
+  const more = useRef<HTMLLIElement>(null);
+  const key = projectPaths.join("\0");
+  useEffect(() => {
+    let live = true;
+    // ponytail: one list call per project; a single all-projects query if this gets slow.
+    void Promise.all(
+      key.split("\0").filter(Boolean).map((path) => listSessionsByProject(path).catch(() => [])),
+    ).then((lists) => {
+      if (!live) return;
+      setRows(
+        lists
+          .flat()
+          .filter((session) => !session.archived)
+          .sort((a, b) => b.updatedAt - a.updatedAt),
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  // Lazy: the next page loads as the end of the list scrolls into view.
+  useEffect(() => {
+    const node = more.current;
+    if (!node) return;
+    const seen = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting))
+        setShown((count) => count + RECENTS_PAGE);
+    });
+    seen.observe(node);
+    return () => seen.disconnect();
+  }, [rows, shown]);
+  return (
+    <section aria-label="Recents" className="project-sheet mx-2 flex shrink-0 flex-col [contain:inline-size]">
+      <div className="flex h-10 shrink-0 items-center pr-2">
+        <span className="min-w-0 flex-1 truncate px-3 text-[11px] font-semibold tracking-[0.08em] text-content/55 uppercase">
+          Recents
+          {rows ? <span className="tabular-nums"> · {rows.length}</span> : null}
+        </span>
+        <button
+          type="button"
+          data-no-drag
+          data-tauri-drag-region="false"
+          onClick={onClose}
+          className="rounded-md px-2 py-1 text-[11px] text-content/50 hover:bg-content/10 hover:text-content"
+        >
+          Projects
+        </button>
+      </div>
+      {rows === null ? (
+        <div className="px-4 py-2 text-[12px] text-content/40">Loading…</div>
+      ) : rows.length === 0 ? (
+        <div className="px-4 py-2 text-[12px] text-content/40">No sessions yet.</div>
+      ) : (
+        <ul data-session-list className="flex flex-col gap-0.5 p-1.5 pb-10">
+          {rows.slice(0, shown).map((session) => (
+            <li key={session.id}>
+              <SessionCard
+                session={session}
+                isActive={session.id === activeSessionId}
+                isSelected={false}
+                busy={busySessionIds.has(session.id)}
+                done={false}
+                linkedUpdate={false}
+                needsApproval={approvalSessionIds.has(session.id)}
+                compact
+                project={projectName(session.cwd)}
+                now={now}
+                onSelect={(sessionId) => onSelect(sessionId)}
+              />
+            </li>
+          ))}
+          {shown < rows.length ? <li ref={more} aria-hidden className="h-px" /> : null}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function SessionListItem({
   session,
   cwd,

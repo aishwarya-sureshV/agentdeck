@@ -1,9 +1,10 @@
-import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { trackTerminalStatus } from "../../terminal/model/terminalStatus";
 import { TerminalView } from "../../terminal/ui/TerminalView";
 import { agentCommand, registerPendingTerminal } from "../data/agentSessions";
-import { HARNESSES, type HarnessId, type Session } from "../model/session";
+import { newAgentCommand, useInstalledAgents } from "../data/installedAgents";
+import { markAgentPicked, presetAgentFor, startElsewhere } from "../model/agentStart";
+import type { HarnessId, Session } from "../model/session";
 import { AgentPicker } from "./AgentPicker";
 
 type Run = { harness: HarnessId; command: string };
@@ -27,30 +28,35 @@ export function SessionTerminal({
   const cwd = session.worktreeCwd ?? session.cwd;
   // Decided once per tab: later title/id updates must not respawn the shell.
   const [resumeId] = useState(session.providerSessionId);
+  // A project card's agent menu picked the agent before the tab mounted.
+  const [preset] = useState(() => (resumeId ? null : presetAgentFor(session.id)));
   const [picked, setPicked] = useState<HarnessId | null>(
-    resumeId ? session.harness : null,
+    resumeId ? session.harness : preset,
   );
   const [run, setRun] = useState<Run | null>(null);
-  const [installed, setInstalled] = useState<HarnessId[] | null>(null);
+  const installed = useInstalledAgents(!picked);
   const [tracker] = useState(() => trackTerminalStatus(session.id));
   useEffect(() => () => tracker.dispose(), [tracker]);
 
+  const announce = (harness: HarnessId) => {
+    markAgentPicked(session.id);
+    onHarnessChange(harness);
+    registerPendingTerminal({ sessionId: session.id, harness, cwd, startedAt: Date.now() });
+  };
   useEffect(() => {
-    if (picked) return;
-    let live = true;
-    invoke<string[]>("installed_agents")
-      .catch(() => [] as string[])
-      .then((names) => {
-        if (live) setInstalled(HARNESSES.filter((h) => names.includes(h)));
-      });
-    return () => {
-      live = false;
-    };
-  }, [picked]);
+    if (preset) announce(preset);
+    // Once, for the agent the menu chose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!picked) return;
     let live = true;
+    const cached = resumeId ? undefined : newAgentCommand(picked);
+    if (cached !== undefined) {
+      setRun({ harness: picked, command: cached });
+      return;
+    }
     agentCommand(picked, resumeId)
       .catch(() => "")
       .then((command) => {
@@ -71,8 +77,7 @@ export function SessionTerminal({
 
   if (!picked) {
     const choose = (harness: HarnessId) => {
-      onHarnessChange(harness);
-      registerPendingTerminal({ sessionId: session.id, harness, cwd, startedAt: Date.now() });
+      announce(harness);
       setPicked(harness);
     };
     return (
@@ -83,7 +88,13 @@ export function SessionTerminal({
             ~/.config/agentdeck/agents.json.
           </div>
         ) : (
-          <AgentPicker agents={installed} project={cwd} onPick={choose} />
+          <AgentPicker
+            agents={installed}
+            project={cwd}
+            onPick={choose}
+            onPickElsewhere={(folder, harness) => startElsewhere(session.id, folder, harness)}
+            onTerminal={(folder) => startElsewhere(session.id, folder, null)}
+          />
         )}
       </div>
     );

@@ -1,0 +1,104 @@
+import { useRef, useState } from "react";
+import { ChevronDown } from "../../shared/ui/icons";
+import { Popover } from "../../shared/ui/Popover";
+import { projectName } from "../../shared/lib/paths";
+import { sameProjectPath } from "../../features/projects/model/recents";
+import { CurrentProjectIcon } from "../../features/projects/ui/CurrentProjectIcon";
+
+export type ProjectTabCount = { path: string; count: number };
+
+/**
+ * "project ▾ /" ahead of the tabs: names whose tabs these are, and switches
+ * to another project with open tabs.
+ */
+export function ProjectCrumb({
+  cwd,
+  projects,
+  onSelect,
+}: {
+  cwd: string;
+  projects: readonly ProjectTabCount[];
+  onSelect: (path: string) => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const name = projectName(cwd) || cwd;
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  return (
+    <div className="flex shrink-0 items-center pl-1.5" data-tauri-drag-region="false">
+      <button
+        ref={trigger}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Project: ${name}`}
+        title={cwd}
+        onClick={() => setOpen((value) => !value)}
+        className="flex h-7.5 max-w-56 items-center gap-1.5 rounded-lg px-1.5 text-content hover:bg-content/8 aria-expanded:bg-content/8"
+      >
+        <CurrentProjectIcon cwd={cwd} className="size-[18px]" mascotClassName="size-4" />
+        <span className="min-w-0 truncate text-[14.5px] font-bold tracking-[-0.01em]">
+          {name}
+        </span>
+        <ChevronDown className="size-3.5 shrink-0 text-content/60" strokeWidth={1.75} aria-hidden />
+      </button>
+      <span aria-hidden className="mx-0.5 text-lg font-light text-content/25 select-none">
+        /
+      </span>
+      {open ? (
+        <Popover
+          anchor={trigger}
+          side="bottom"
+          align="start"
+          gap={6}
+          width={300}
+          maxHeight={420}
+          role="menu"
+          aria-label="Projects with open tabs"
+          onDismiss={close}
+          className="overflow-y-auto p-1.5 text-content"
+        >
+          <div className="px-2 pt-1.5 pb-1 text-[10px] font-semibold tracking-[0.08em] text-content/40 uppercase">
+            Projects with open tabs
+          </div>
+          {projects.map(({ path, count }) => {
+            const current = sameProjectPath(path, cwd);
+            return (
+              <button
+                key={path}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  if (!current) onSelect(path);
+                }}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-content/[0.07] focus-visible:bg-content/[0.07] ${
+                  current ? "bg-content/[0.07]" : ""
+                }`}
+              >
+                <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-content/[0.06] ring-1 ring-inset ring-content/[0.07]">
+                  <CurrentProjectIcon cwd={path} className="size-4" mascotClassName="size-3.5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium leading-4">
+                    {projectName(path) || path}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[10px] leading-4 text-content/40">
+                    {path}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[11px] tabular-nums text-content/45">
+                  {count} {count === 1 ? "tab" : "tabs"}
+                </span>
+                {current ? <span className="shrink-0 text-[11px] text-content/60">✓</span> : null}
+              </button>
+            );
+          })}
+        </Popover>
+      ) : null}
+    </div>
+  );
+}

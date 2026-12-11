@@ -4,6 +4,7 @@ import {
   ChevronRight,
   FolderPlus,
   Internet,
+  Clock,
   Inbox,
   MoreHorizontal,
   Pin,
@@ -78,6 +79,8 @@ import { LiveAgentsPreview } from "../../features/sessions/ui/LiveAgentsPreview"
 import { ProjectLogoIcon } from "../../features/projects/ui/ProjectLogoIcon";
 import { ProjectMascot } from "../../features/projects/ui/ProjectMascot";
 import { RailAction, RailSearch } from "./RailAction";
+import { AgentMenuButton } from "../../features/sessions/ui/AgentPicker";
+import { presetAgent } from "../../features/sessions/model/agentStart";
 import { DevModeSlot, TabVisitNav } from "./TitleBar";
 import { SidebarUpdateFooter } from "./SidebarUpdate";
 import type { InstalledUpdate } from "../model/updateNotice";
@@ -155,7 +158,7 @@ type Props = {
    */
   column?: boolean;
   /** Layout B: + on another project's row starts a session there. */
-  onNewInProject?: (path: string) => void;
+  onNewInProject?: (path: string) => string | void;
   /** Layout B: projects open as full cards below the list (not listed here). */
   expandedPaths?: readonly string[];
   /** Layout B: a click on another project's row opens its card. */
@@ -164,7 +167,7 @@ type Props = {
 
 /** What other projects' rows do in Layout B: open their card or start a session. */
 type ProjectCardActions = {
-  onNew: (path: string) => void;
+  onNew: (path: string) => string | void;
   toggleExpanded: (path: string) => void;
 };
 const ProjectCardActionsContext = createContext<ProjectCardActions | null>(null);
@@ -294,7 +297,8 @@ export function ProjectRail({
   }
   const sections = useMemo(() => {
     const all = projectRailSections(recents, cwd, railOrder, pinnedPaths);
-    if (!column) return all;
+    const total = all.pinned.length + all.projects.length;
+    if (!column) return { ...all, total };
     // The open project and the other open cards sit below the list.
     const other = (item: RecentProject) =>
       !sameProjectPath(item.path, cwd) &&
@@ -303,6 +307,7 @@ export function ProjectRail({
       ...all,
       pinned: all.pinned.filter(other),
       projects: all.projects.filter(other),
+      total,
     };
   }, [column, cwd, expandedPaths, pinnedPaths, railOrder, recents]);
   const groupedProjectSections = useMemo(() => {
@@ -434,9 +439,13 @@ export function ProjectRail({
         >
           {trafficLightsVisible ? <div className="w-[78px] shrink-0" /> : null}
           {column ? (
-            // Layout B: the column title shares the row with the nav.
-            <span className="min-w-0 flex-1 truncate px-3 text-[17px] font-semibold leading-6 tracking-tight text-content/90">
+            // Layout B: a quiet section label sharing the row with the nav,
+            // so the project names below carry the column.
+            <span className="min-w-0 flex-1 truncate px-3 text-[11px] font-semibold tracking-[0.08em] text-content/55 uppercase">
               Projects
+              {sections.total > 0 ? (
+                <span className="tabular-nums"> · {sections.total}</span>
+              ) : null}
             </span>
           ) : (
             <DevModeSlot />
@@ -450,7 +459,7 @@ export function ProjectRail({
             panelActive
             extra={
               column && onOpenProject ? (
-                <AddProjectButton onOpenFolder={onOpenProject} />
+                <AddProjectButton onOpenFolder={onOpenProject} pill />
               ) : null
             }
           />
@@ -1063,7 +1072,9 @@ function ProjectCard({
   );
   const labelClassName = machine
     ? "min-w-0 max-w-[75%] shrink-0 truncate text-sm font-medium leading-tight"
-    : nameClassName;
+    : folded
+      ? "min-w-0 truncate text-sm font-semibold leading-tight"
+      : nameClassName;
 
   return (
     <div
@@ -1072,10 +1083,11 @@ function ProjectCard({
       className={`reorder-item project-reorder-item group relative flex touch-none items-stretch rounded-md px-2 ${
         folded ? "project-sheet project-sheet-folded h-11 px-3" : "h-8"
       } ${
-        selected
-          ? "bg-selection-strong text-content"
-          : folded
-            ? "text-content/80"
+        // Folded sheets share one text colour; a dot marks the selected one.
+        folded
+          ? "text-content/90"
+          : selected
+            ? "bg-selection-strong text-content"
             : "opacity-65"
       } cursor-default`}
       onPointerDown={(event) => {
@@ -1140,6 +1152,17 @@ function ProjectCard({
         ) : (
           <span className={labelClassName}>{name}</span>
         )}
+        {folded && !machine ? (
+          <>
+            {selected ? (
+              <span
+                title="Open in the main view"
+                className="ml-1.5 size-1.5 shrink-0 rounded-full bg-sky-400"
+              />
+            ) : null}
+            <span className="flex-1" />
+          </>
+        ) : null}
         {machine ? (
           <span className="min-w-0 flex-1 truncate text-[11px] leading-tight text-content/45">
             {machine.name}
@@ -1193,19 +1216,17 @@ function ProjectCard({
       </button>
       {actions ? (
         <div data-no-drag className="flex shrink-0 items-center gap-0.5 pl-1">
-          <button
-            type="button"
-            title={`New session in ${name}`}
-            aria-label={`New session in ${name}`}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation();
-              actions.onNew(item.path);
+          <AgentMenuButton
+            folder={item.path}
+            label={`New session in ${name}`}
+            className="grid size-6 place-items-center rounded-md text-content/55 hover:bg-content/8 hover:text-content aria-expanded:bg-content/8 aria-expanded:text-content"
+            onPick={(harness) => {
+              const sessionId = actions.onNew(item.path);
+              if (sessionId) presetAgent(sessionId, harness);
             }}
-            className="grid size-6 place-items-center rounded-md text-content/55 hover:bg-content/8 hover:text-content"
           >
             <Plus className="size-3.5" strokeWidth={1.75} />
-          </button>
+          </AgentMenuButton>
           <button
             type="button"
             title={`Open ${name}`}
@@ -1346,7 +1367,14 @@ function projectCardAriaLabel(
 }
 
 /** Adds a folder on this computer, or one on a connected machine. */
-function AddProjectButton({ onOpenFolder }: { onOpenFolder: () => void }) {
+function AddProjectButton({
+  onOpenFolder,
+  pill = false,
+}: {
+  onOpenFolder: () => void;
+  /** Layout B's header: a labelled "+ Add" pill. */
+  pill?: boolean;
+}) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const item =
@@ -1361,9 +1389,14 @@ function AddProjectButton({ onOpenFolder }: { onOpenFolder: () => void }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="grid size-5 shrink-0 place-items-center rounded-md text-content/50 hover:bg-content/8 hover:text-content aria-expanded:bg-content/8 aria-expanded:text-content"
+        className={
+          pill
+            ? "mx-1 flex h-6 shrink-0 items-center gap-1 rounded-full bg-content/6 px-2.5 text-[12px] font-medium text-content/80 ring-1 ring-content/8 hover:bg-content/10 hover:text-content aria-expanded:bg-content/10 aria-expanded:text-content"
+            : "grid size-5 shrink-0 place-items-center rounded-md text-content/50 hover:bg-content/8 hover:text-content aria-expanded:bg-content/8 aria-expanded:text-content"
+        }
       >
         <Plus className="size-3.5" strokeWidth={1.75} />
+        {pill ? "Add" : null}
       </button>
       {open ? (
         <Popover
@@ -1421,8 +1454,13 @@ export function RailBottomBar({
   automationsActive = false,
   onOpenSettings,
   onOpenNotificationSettings,
+  onToggleRecents,
+  recentsActive = false,
 }: {
   projectPaths: string[];
+  /** Swaps the project cards for every project's sessions, newest first. */
+  onToggleRecents?: () => void;
+  recentsActive?: boolean;
   inboxUnseen?: boolean;
   onOpenInbox?: () => void;
   inboxActive?: boolean;
@@ -1442,6 +1480,16 @@ export function RailBottomBar({
     <div className="flex shrink-0 flex-col gap-px p-2 pt-1">
       <GithubStarPrompt />
       <div role="group" aria-label="App views" className="flex gap-px">
+        {onToggleRecents ? (
+          <RailAction
+            stacked
+            label="Recents"
+            icon={Clock}
+            onClick={onToggleRecents}
+            active={recentsActive}
+            ariaLabel={recentsActive ? "Back to projects" : "Recents"}
+          />
+        ) : null}
         {onOpenInbox ? (
           <RailAction
             stacked

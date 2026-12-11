@@ -538,6 +538,11 @@ import {
   type UsageLimit,
   type WorkspaceMode,
 } from "../features/sessions/model/session";
+import {
+  agentPicked,
+  presetAgent,
+  setStartElsewhere,
+} from "../features/sessions/model/agentStart";
 
 import {
   canDispatchQueuedHead,
@@ -4399,6 +4404,20 @@ function Workspace({
     ],
   );
 
+  // A blank tab's folder chip picked another folder: start there instead.
+  useEffect(() => {
+    setStartElsewhere((fromSessionId, cwd, harness) => {
+      if (fromSessionId) onClosePane(fromSessionId);
+      const project = normalizeProjectPath(cwd);
+      setRecents(rememberProject(project));
+      // The title strip lists the current project's tabs: show the new one's.
+      setProjectCwd(project);
+      if (harness) presetAgent(newSessionIn(cwd), harness);
+      else onOpenTerminal(cwd, true);
+    });
+    return () => setStartElsewhere(null);
+  }, [onClosePane, newSessionIn, onOpenTerminal]);
+
   /** The dock terminal that ⌘T / ⌘W act on while the keyboard is in the dock. */
   const focusedDockTerminal = useCallback(() => {
     // Require DOM focus as well as the dock flag: the flag outlives clicks on
@@ -4464,6 +4483,20 @@ function Workspace({
     }
     return stats;
   }, [tabs, sessions, sidebarCwd, tabWorkspace, workspaceNavigation.revision]);
+  // The tab bar's project crumb lists the projects with open tabs.
+  const projectTabCounts = useMemo(() => {
+    const paths = [sidebarCwd, ...recents.map((recent) => recent.path)].filter(
+      (path, index, all) =>
+        looksLikeProject(path) &&
+        all.findIndex((other) => sameProjectPath(other, path)) === index,
+    );
+    return paths
+      .map((path) => ({
+        path,
+        count: filterTabsForProject(tabs, sessions, path).length,
+      }))
+      .filter((entry, index) => index === 0 || entry.count > 0);
+  }, [sidebarCwd, recents, tabs, sessions]);
   const deckProjectTabs = useMemo(() => {
     // A projectless session belongs to no project, so it stands on its own
     // rather than trailing the last project's tabs.
@@ -13742,6 +13775,8 @@ function Workspace({
       : undefined,
     recents,
     hideProjectPicker: true,
+    currentProject: sidebarCwd,
+    onOpenInProject: onSelectProject,
     onFocus: onFocusPane,
     onClose: onClosePane,
     onCwdChange,
@@ -14269,6 +14304,7 @@ function Workspace({
       onPinFile={onPinFile}
       recents={recents}
       onSelectProject={onSelectProject}
+      projectTabs={projectTabCounts}
     />
   );
   // Focus mode tucks the bar above the window; a thin strip at the top
@@ -15197,6 +15233,13 @@ function toTitleTab(
     ? [focused, ...tabSessions.filter((session) => session.id !== focused.id)]
     : tabSessions;
   for (const session of ordered) {
+    // A blank tab has no agent yet: its default harness is not shown.
+    if (
+      !session.providerSessionId &&
+      session.blocks.length === 0 &&
+      !agentPicked(session.id)
+    )
+      continue;
     if (
       session.busy &&
       !sessionNeedsInput(session) &&
