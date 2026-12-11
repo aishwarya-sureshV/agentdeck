@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronsUpDown } from "../../shared/ui/icons";
 import { Popover } from "../../shared/ui/Popover";
 import { projectKey, projectName } from "../../shared/lib/paths";
@@ -24,6 +24,20 @@ export function ProjectCrumb({
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  // The line runs from the pill to the bar's right edge, where it is strongest.
+  const wrap = useRef<HTMLDivElement>(null);
+  const [lineWidth, setLineWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    const row = el?.parentElement;
+    if (!el || !row) return;
+    const update = () =>
+      setLineWidth(row.getBoundingClientRect().right - el.getBoundingClientRect().left - 4);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
   const name = projectName(cwd) || cwd;
   const { groupColors, groupCustomColors } = useProjectAppearance();
   const color = resolveTabGroupColor(projectKey(cwd), groupColors, groupCustomColors, projectName(cwd));
@@ -32,13 +46,14 @@ export function ProjectCrumb({
     trigger.current?.focus();
   };
   return (
-    <div className="relative flex shrink-0 items-center self-stretch pr-1.5 pl-1" data-tauri-drag-region="false">
+    <div ref={wrap} className="relative flex shrink-0 items-center self-stretch pr-1.5 pl-1" data-tauri-drag-region="false">
       {/* A thin line in the project's colour, from the pill under its tabs. */}
       <span
         aria-hidden
-        className="pointer-events-none absolute bottom-0 left-1 h-px w-screen"
+        className="pointer-events-none absolute bottom-0 left-1 h-px"
         style={{
-          background: `linear-gradient(90deg, color-mix(in srgb, ${color} 75%, transparent), color-mix(in srgb, ${color} 25%, transparent) 45%, transparent)`,
+          width: lineWidth,
+          background: `linear-gradient(90deg, transparent, color-mix(in srgb, ${color} 25%, transparent) 40%, color-mix(in srgb, ${color} 70%, transparent))`,
         }}
       />
       <button
@@ -49,8 +64,11 @@ export function ProjectCrumb({
         aria-label={`Project: ${name}`}
         title={cwd}
         onClick={() => setOpen((value) => !value)}
-        // Outlined in the project's colour, so it reads as the project and not a tab.
-        style={{ boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 55%, transparent)` }}
+        // Tinted and hairline-outlined in the project's colour, so it reads as the project and not a tab.
+        style={{
+          background: `color-mix(in srgb, ${color} 14%, transparent)`,
+          boxShadow: `inset 0 0 0 0.5px color-mix(in srgb, ${color} 55%, transparent)`,
+        }}
         className="flex h-7.5 max-w-48 items-center gap-1.5 rounded-md pr-2 pl-1 text-content hover:bg-content/6 aria-expanded:bg-content/6"
       >
         <CurrentProjectIcon cwd={cwd} className="size-5" mascotClassName="size-3.5" />
