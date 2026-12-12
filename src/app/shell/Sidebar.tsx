@@ -3569,7 +3569,14 @@ function SidebarComponent(props: Props) {
           monos={railMonos}
           monoViewActive={monoViewActive}
           minimal
-          isProjectBusy={(path) => projectPathBusy(busyProjectPaths, path)}
+          onOpenRecents={
+            stacked
+              ? () => {
+                  setRecentsOpen(true);
+                  onToggleProjectRail?.();
+                }
+              : undefined
+          }
         />
       ) : null}
       {railMounted.current && onSelectProject && onOpenProject ? (
@@ -4098,11 +4105,12 @@ function CompactProjectRail({
   monos,
   monoViewActive = false,
   minimal = false,
-  isProjectBusy,
+  onOpenRecents,
 }: {
-  /** Collapsed: the expand button, each project's icon, Notes and Automations. */
+  /** Collapsed: the expand button, Recents, Notes, Automations and Settings. */
   minimal?: boolean;
-  isProjectBusy?: (path: string) => boolean;
+  /** Layout B: expands the sidebar with Recents open. */
+  onOpenRecents?: () => void;
   cwd: string;
   recents: RecentProject[];
   busy: boolean;
@@ -4195,18 +4203,9 @@ function CompactProjectRail({
           onClick={onTogglePanel}
         />
         <span aria-hidden className="my-0.5 h-px w-6 shrink-0 bg-stroke" />
-        <div role="group" aria-label="Projects" className="flex flex-col items-center gap-1.5">
-          {[...collectRailProjects(recents, cwd).keys()].map((path) => (
-            <CompactRailProject
-              key={path}
-              path={path}
-              active={sameProjectPath(path, cwd)}
-              busy={isProjectBusy?.(path) ?? false}
-              onSelect={() => onSelectProject?.(path)}
-            />
-          ))}
-        </div>
-        <span aria-hidden className="my-0.5 h-px w-6 shrink-0 bg-stroke" />
+        {onOpenRecents ? (
+          <CompactRailAction label="Recents" icon={Clock} onClick={onOpenRecents} />
+        ) : null}
         {onOpenNotes ? (
           <CompactRailAction
             label="Notes"
@@ -4220,6 +4219,13 @@ function CompactProjectRail({
           icon={Zap}
           active={automationsActive}
           onClick={action(automationsActive, onOpenAutomations)}
+        />
+        <div className="flex-1" />
+        <CompactRailAction
+          label="Settings"
+          shortcut={`${MOD},`}
+          icon={Settings}
+          onClick={onOpenSettings}
         />
         {railTooltip.tooltip}
       </nav>
@@ -4400,38 +4406,6 @@ function CompactProjectRail({
 }
 
 /** One project's icon in the collapsed layout B rail. */
-function CompactRailProject({
-  path,
-  active,
-  busy,
-  onSelect,
-}: {
-  path: string;
-  active: boolean;
-  busy: boolean;
-  onSelect: () => void;
-}) {
-  const label = useProjectLabel(path);
-  return (
-    <button
-      type="button"
-      aria-label={busy ? `${label}, working` : label}
-      aria-current={active ? "true" : undefined}
-      data-rail-tip={label}
-      data-tauri-drag-region="false"
-      onClick={active ? undefined : onSelect}
-      className={`relative grid size-8 place-items-center rounded-lg ${
-        active ? "bg-content/10" : "opacity-70 hover:bg-content/6 hover:opacity-100"
-      }`}
-    >
-      <CurrentProjectIcon cwd={path} busy={busy} className="size-5" mascotClassName="size-3.5" />
-      {busy && !active ? (
-        <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />
-      ) : null}
-    </button>
-  );
-}
-
 function CompactRailMono({
   name,
   mascot,

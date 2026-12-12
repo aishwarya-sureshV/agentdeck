@@ -69,10 +69,10 @@ export function ProjectCrumb({
           background: `color-mix(in srgb, ${color} 14%, transparent)`,
           boxShadow: `inset 0 0 0 0.5px color-mix(in srgb, ${color} 55%, transparent)`,
         }}
-        className="flex h-7.5 max-w-48 items-center gap-1.5 rounded-md pr-2 pl-1 text-content hover:bg-content/6 aria-expanded:bg-content/6"
+        className="flex h-6.5 max-w-48 items-center gap-1.5 rounded-md pr-1.5 pl-1 text-content hover:bg-content/6 aria-expanded:bg-content/6"
       >
-        <CurrentProjectIcon cwd={cwd} className="size-5" mascotClassName="size-3.5" />
-        <span className="min-w-0 truncate text-[13px] font-semibold">{name}</span>
+        <CurrentProjectIcon cwd={cwd} className="size-4" mascotClassName="size-3" />
+        <span className="min-w-0 truncate text-[12px] font-medium">{name}</span>
         <ChevronsUpDown className="size-3 shrink-0 text-content/45" strokeWidth={1.75} aria-hidden />
       </button>
       {open ? (
