@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { itermProfile } from "../../terminal/model/itermProfile";
 import { trackTerminalStatus } from "../../terminal/model/terminalStatus";
 import { TerminalView } from "../../terminal/ui/TerminalView";
 import { agentCommand, registerPendingTerminal } from "../data/agentSessions";
@@ -51,6 +52,8 @@ export function SessionTerminal({
 
   useEffect(() => {
     if (!picked) return;
+    // Overlap the first profile read with command lookup and xterm setup.
+    void itermProfile();
     let live = true;
     const cached = resumeId ? undefined : newAgentCommand(picked);
     if (cached !== undefined) {

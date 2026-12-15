@@ -46,8 +46,15 @@ export function boldColorFilter(hex?: string): (chunk: string) => string {
   let boldAdded = false; // bold this filter added for an accent colour
   let held = "";
 
+  // Redraws reuse the same palette. Cache only parameters, since the
+  // resulting paint depends on the previous foreground and weight.
+  const palette = new Map<string, number[]>();
   const update = (params: string) => {
-    const codes = params === "" ? [0] : params.split(/[;:]/).map((p) => Number(p || 0));
+    let codes = palette.get(params);
+    if (!codes) {
+      codes = params.split(/[;:]/).map(Number);
+      if (palette.size < 128 && params.length <= 64) palette.set(params, codes);
+    }
     let repaint = false;
     for (let i = 0; i < codes.length; i++) {
       const code = codes[i];
@@ -92,12 +99,23 @@ export function boldColorFilter(hex?: string): (chunk: string) => string {
     return out;
   };
 
+  const sgr = /\x1b\[([0-9;:]*)m/g;
   return (chunk) => {
+    if (!held && !chunk.includes("\x1b")) return chunk;
     let text = held + chunk;
     // An escape cut off at the chunk's end waits for the rest.
     const cut = text.match(/\x1b(\[[0-9;:?<>=]*)?$/);
     held = cut ? cut[0] : "";
     if (cut) text = text.slice(0, cut.index);
-    return text.replace(/\x1b\[([0-9;:]*)m/g, (seq, params: string) => seq + update(params));
+    // Copy runs only where a style actually changes.
+    let out = "";
+    let start = 0;
+    for (let match; (match = sgr.exec(text)); ) {
+      const extra = update(match[1]);
+      if (!extra) continue;
+      out += text.slice(start, sgr.lastIndex) + extra;
+      start = sgr.lastIndex;
+    }
+    return start ? out + text.slice(start) : text;
   };
 }

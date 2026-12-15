@@ -1,7 +1,7 @@
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import {
   getPtyStatus,
   killPty,
@@ -25,7 +25,6 @@ import {
   applyTerminalChrome,
   cellSize,
   fitTerminal,
-  resetGridStretch,
   type TerminalFitMode,
 } from "../model/terminalLayout";
 import { IS_MAC } from "../../../platform/tauri/platform";
@@ -178,7 +177,7 @@ function openTerminalLink(uri: string) {
   void openUrl(uri).catch(() => undefined);
 }
 
-export function TerminalView({ id, cwd, active, command, onActivity, seeThrough = false, onMetaChange }: Props) {
+export const TerminalView = memo(function TerminalView({ id, cwd, active, command, onActivity, seeThrough = false, onMetaChange }: Props) {
   const outerRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -267,7 +266,6 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
       if (closed || !profile) return;
       itermRef.current = profile;
       restyle();
-      applySizeRef.current();
     });
 
     const onCopy = (event: ClipboardEvent) => {
@@ -327,8 +325,8 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
         (data) => {
           if (closed) return;
           const onMeta = onMetaChangeRef.current;
+          const text = onMeta || boldFilter ? decoder.decode(data, { stream: true }) : "";
           if (onMeta) {
-            const text = new TextDecoder().decode(data);
             const scanned = scanOscCwd(text, oscBuffer);
             oscBuffer = scanned.rest;
             if (scanned.cwd) {
@@ -339,7 +337,7 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
               onMeta(patch);
             }
           }
-          term.write(boldFilter ? boldFilter(decoder.decode(data, { stream: true })) : data);
+          term.write(boldFilter ? boldFilter(text) : data);
           onActivityRef.current?.("output");
         },
         (code) => {
@@ -352,14 +350,19 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
       // Start the agent at its real size: a resize right after launch makes
       // TUIs such as Claude Code redraw, leaving a second banner above.
       fitTerminal(term, host, fitMode());
-      return spawnPty(id, cwd, term.cols, term.rows, command);
+      lastCols = term.cols;
+      lastRows = term.rows;
+      return spawnPty(id, cwd, lastCols, lastRows, command);
     };
 
     const starting = (stoppingPtys.get(id) ?? Promise.resolve())
       .then(() => profileReady)
       .then(start)
       .then(() => {
-        if (!closed) spawned.current = true;
+        if (!closed) {
+          spawned.current = true;
+          schedule();
+        }
       })
       .catch((error) => {
         spawned.current = false;
@@ -416,6 +419,7 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
     window.addEventListener(SCHEME_CHANGE_EVENT, onSchemeChange);
 
     const wheelReport = wheelReporter();
+    const screen = term.element?.querySelector(".xterm-screen");
     term.attachCustomWheelEventHandler((event) => {
       if (event.ctrlKey) {
         event.preventDefault();
@@ -428,7 +432,6 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
           (term as unknown as { _core?: { coreMouseService?: { activeEncoding?: string } } })
             ._core?.coreMouseService?.activeEncoding === "SGR";
         const cell = cellSize(term);
-        const screen = term.element.querySelector(".xterm-screen");
         if (!sgr || !cell || !screen) return true;
         const rect = screen.getBoundingClientRect();
         const col = Math.min(term.cols, Math.max(1, Math.floor((event.clientX - rect.left) / cell.width) + 1));
@@ -454,26 +457,21 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
       if (next === tuiMode) return;
       tuiMode = next;
       applyTerminalChrome(term, outer, next);
-      if (!next) resetGridStretch(term);
-      lastCols = 0;
-      lastRows = 0;
       schedule();
     };
 
     const applySize = () => {
-      if (closed) return;
+      if (closed || !spawned.current) return;
       const next = fitTerminal(term, host, fitMode());
       if (!next) return;
       const { cols, rows } = next;
       if (cols === lastCols && rows === lastRows) return;
       lastCols = cols;
       lastRows = rows;
-      void starting
-        .then(() => (closed ? undefined : resizePty(id, cols, rows)))
-        .catch(() => {
-          lastCols = 0;
-          lastRows = 0;
-        });
+      void resizePty(id, cols, rows).catch(() => {
+        lastCols = 0;
+        lastRows = 0;
+      });
     };
 
     const schedule = () => {
@@ -485,18 +483,13 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
     };
 
     applySizeRef.current = applySize;
-    const renderSub = term.onRender(() => {
-      if (!spawned.current) applySize();
-    });
     const bufferSub = term.buffer.onBufferChange(syncAltScreenMode);
     syncAltScreenMode();
-    const frame = requestAnimationFrame(applySize);
     const observer = new ResizeObserver(schedule);
     observer.observe(host);
 
     return () => {
       closed = true;
-      cancelAnimationFrame(frame);
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
       outer.classList.remove("agentdeck-terminal--alt-screen");
@@ -515,7 +508,6 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
       oscFg.dispose();
       oscBg.dispose();
       oscCursor.dispose();
-      renderSub.dispose();
       bufferSub.dispose();
       const stopping = starting
         .catch(() => undefined)
@@ -537,9 +529,9 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
   useEffect(() => {
     const term = termRef.current;
     if (term && itermRef.current) {
-      applyItermProfile(term, itermRef.current, isLightScheme(), terminalFont(), seeThrough);
+      applyItermProfile(term, itermRef.current, isLightScheme(), terminalFont(), seeThrough, terminalZoom.get(id));
     }
-  }, [seeThrough]);
+  }, [id, seeThrough]);
 
   // Identity-stable: the callers pass an inline arrow, so depending on the
   // prop itself would tear down and re-arm the poll — and re-fork `ps` — on
@@ -603,4 +595,4 @@ export function TerminalView({ id, cwd, active, command, onActivity, seeThrough 
       />
     </div>
   );
-}
+});

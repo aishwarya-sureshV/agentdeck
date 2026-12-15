@@ -265,27 +265,39 @@ fn spawn_unix(
     command: Option<String>,
 ) -> Result<(), String> {
     use std::fs::File;
-    use std::os::unix::io::FromRawFd;
+    use std::os::unix::io::{FromRawFd, IntoRawFd};
     use std::os::unix::process::CommandExt;
     use std::process::Command;
 
     let (shell, mut args) = default_shell();
+    // The interactive login shell reads its own startup files. Avoid waiting
+    // for a second shell to run the same files just to discover PATH.
+    let path = if args.iter().any(|arg| arg == "-l") {
+        crate::harness::cached_gui_search_path()
+    } else {
+        crate::harness::gui_search_path()
+    };
     if let Some(command) = command.filter(|c| !c.trim().is_empty()) {
         args.extend(startup_args(&shell, &command));
     }
     let (master, slave) = open_pty(cols, rows)?;
+    // Own both ends before any fallible setup. Only stdin/out/err go to the child.
+    let master = unsafe { File::from_raw_fd(master) };
+    let slave = unsafe { File::from_raw_fd(slave) };
+    let reader = master.try_clone().map_err(|e| e.to_string())?;
+    let writer = master.try_clone().map_err(|e| e.to_string())?;
 
     let mut cmd = Command::new(&shell);
     cmd.args(&args)
         .current_dir(&workdir)
-        .stdin(dup_stdio(slave)?)
-        .stdout(dup_stdio(slave)?)
-        .stderr(dup_stdio(slave)?)
+        .stdin(slave.try_clone().map_err(|e| e.to_string())?)
+        .stdout(slave.try_clone().map_err(|e| e.to_string())?)
+        .stderr(slave.try_clone().map_err(|e| e.to_string())?)
         .env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor")
         .env("COLORFGBG", "15;0")
         .env("TERM_PROGRAM", "AgentDeck")
-        .env("PATH", crate::harness::gui_search_path());
+        .env("PATH", path);
     if let Some(home) = dirs_home() {
         cmd.env("HOME", &home);
     }
@@ -294,7 +306,6 @@ fn spawn_unix(
     // setsid() already creates a new session and process group. Calling
     // process_group(0) first makes the child a group leader, so setsid()
     // fails with EPERM ("Operation not permitted").
-    let slave_fd = slave;
     unsafe {
         cmd.pre_exec(move || {
             if libc::setsid() < 0 {
@@ -302,9 +313,6 @@ fn spawn_unix(
             }
             // Controlling tty is best-effort; the shell still runs without it.
             let _ = libc::ioctl(0, libc::TIOCSCTTY as _, 0);
-            if slave_fd > 2 {
-                libc::close(slave_fd);
-            }
             Ok(())
         });
     }
@@ -312,17 +320,13 @@ fn spawn_unix(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to start {shell}: {e}"))?;
-    close_fd(slave);
+    drop(slave);
     let pid = child.id();
-
-    set_cloexec(master);
-    let reader = unsafe { File::from_raw_fd(dup_fd(master)?) };
-    let writer = unsafe { File::from_raw_fd(dup_fd(master)?) };
 
     let live = Arc::new(LivePty {
         cwd: workdir.clone(),
         writer: Mutex::new(Box::new(writer)),
-        master_fd: master,
+        master_fd: master.into_raw_fd(),
         pid,
     });
     host.insert(id.clone(), live);
@@ -586,7 +590,10 @@ fn terminate(pid: u32) {
 
 #[cfg(unix)]
 fn open_pty(cols: u16, rows: u16) -> Result<(i32, i32), String> {
-    let master = unsafe { libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY) };
+    // Inheriting a master keeps the shell and its agent alive after the
+    // webview host exits. Set this atomically, including for concurrent spawns.
+    let flags = libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC;
+    let master = unsafe { libc::posix_openpt(flags) };
     if master < 0 {
         return Err(os_err("Failed to open terminal"));
     }
@@ -597,7 +604,7 @@ fn open_pty(cols: u16, rows: u16) -> Result<(i32, i32), String> {
     let name = slave_name(master).inspect_err(|_| {
         close_fd(master);
     })?;
-    let slave = unsafe { libc::open(name.as_ptr(), libc::O_RDWR | libc::O_NOCTTY) };
+    let slave = unsafe { libc::open(name.as_ptr(), flags) };
     if slave < 0 {
         close_fd(master);
         return Err(os_err("Failed to open terminal slave"));
@@ -646,32 +653,6 @@ fn resize_fd(fd: i32, cols: u16, rows: u16) -> Result<(), String> {
         return Err(os_err("Failed to resize terminal"));
     }
     Ok(())
-}
-
-#[cfg(unix)]
-fn dup_fd(fd: i32) -> Result<i32, String> {
-    let next = unsafe { libc::dup(fd) };
-    if next < 0 {
-        return Err(os_err("Failed to duplicate terminal"));
-    }
-    Ok(next)
-}
-
-#[cfg(unix)]
-fn dup_stdio(fd: i32) -> Result<std::process::Stdio, String> {
-    use std::os::unix::io::FromRawFd;
-    let next = dup_fd(fd)?;
-    Ok(unsafe { std::process::Stdio::from_raw_fd(next) })
-}
-
-#[cfg(unix)]
-fn set_cloexec(fd: i32) {
-    unsafe {
-        let flags = libc::fcntl(fd, libc::F_GETFD);
-        if flags >= 0 {
-            libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
-        }
-    }
 }
 
 #[cfg(unix)]
@@ -852,6 +833,20 @@ mod tests {
             startup_args("/bin/zsh", "claude --resume x"),
             vec!["-i", "-c", "claude --resume x; exec /bin/zsh -l"]
         );
+    }
+
+    #[test]
+    fn terminal_descriptors_do_not_survive_exec() {
+        use std::fs::File;
+        use std::os::unix::io::FromRawFd;
+        let (master, slave) = open_pty(80, 24).unwrap();
+        for fd in [master, slave] {
+            let file = unsafe { File::from_raw_fd(fd) };
+            for handle in [file.try_clone().unwrap(), file] {
+                let flags = unsafe { libc::fcntl(handle.as_raw_fd(), libc::F_GETFD) };
+                assert!(flags >= 0 && flags & libc::FD_CLOEXEC != 0);
+            }
+        }
     }
 
     #[test]

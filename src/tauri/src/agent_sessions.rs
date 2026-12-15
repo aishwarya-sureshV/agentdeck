@@ -124,7 +124,7 @@ fn jsonl_files(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
-        if recursive && path.is_dir() {
+        if recursive && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             jsonl_files(&path, true, out);
         } else if path.extension().is_some_and(|e| e == "jsonl") {
             out.push(path);
@@ -138,47 +138,54 @@ fn millis(time: std::io::Result<SystemTime>) -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
-fn list(home: &Path, cwd: &str) -> Vec<AgentSession> {
-    let cwd = cwd.trim_end_matches('/');
-    let claude_dir: String = cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-    let pi_dir = format!("--{}--", cwd.trim_start_matches('/').replace('/', "-"));
-    let sources: [(&'static str, PathBuf, bool); 3] = [
-        ("claude", home.join(".claude/projects").join(claude_dir), false),
-        // ponytail: walks every codex day folder; cached by mtime, prune by date if it gets slow.
-        ("codex", home.join(".codex/sessions"), true),
-        ("pi", home.join(".pi/agent/sessions").join(pi_dir), false),
-    ];
+fn list(home: &Path, cwds: &[String]) -> Vec<Vec<AgentSession>> {
+    // Codex stores every project in one tree. Walk it once per sidebar refresh.
+    let mut sources = vec![("codex", home.join(".codex/sessions"), None)];
+    let mut projects = HashMap::new();
+    for (index, path) in cwds.iter().enumerate() {
+        let cwd = path.trim_end_matches('/');
+        projects.insert(cwd, index);
+        let claude_dir: String = cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+        let pi_dir = format!("--{}--", cwd.trim_start_matches('/').replace('/', "-"));
+        sources.push(("claude", home.join(".claude/projects").join(claude_dir), Some(index)));
+        sources.push(("pi", home.join(".pi/agent/sessions").join(pi_dir), Some(index)));
+    }
     let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = guard.get_or_insert_with(HashMap::new);
     let scanned: Vec<PathBuf> = sources.iter().map(|(_, dir, _)| dir.clone()).collect();
-    let mut found = Vec::new();
+    let mut found = vec![Vec::new(); cwds.len()];
     let mut seen = std::collections::HashSet::new();
-    for (harness, dir, recursive) in sources {
+    for (harness, dir, project) in sources {
         let mut files = Vec::new();
-        jsonl_files(&dir, recursive, &mut files);
+        jsonl_files(&dir, project.is_none(), &mut files);
         for path in files {
-            seen.insert(path.clone());
             let Ok(meta) = std::fs::metadata(&path) else { continue };
             let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-            let parsed = match cache.get(&path) {
-                Some((at, parsed)) if *at == modified => parsed.clone(),
-                _ => {
-                    let parsed = parse(harness, &path);
-                    cache.insert(path.clone(), (modified, parsed.clone()));
-                    parsed
-                }
-            };
-            let Some(parsed) = parsed else { continue };
-            if parsed.cwd.as_deref().is_some_and(|c| c.trim_end_matches('/') != cwd) {
-                continue;
+            seen.insert(path.clone());
+            let entry = cache.entry(path.clone()).or_insert_with(|| (modified, parse(harness, &path)));
+            if entry.0 != modified {
+                *entry = (modified, parse(harness, &path));
             }
-            found.push(AgentSession {
-                harness,
-                id: parsed.id,
-                title: parsed.title,
-                created_at: millis(meta.created()),
-                updated_at: millis(meta.modified()),
-            });
+            let Some(parsed) = &entry.1 else { continue };
+            let cwd = parsed.cwd.as_deref().map(|c| c.trim_end_matches('/'));
+            let targets = match (project, cwd) {
+                (None, Some(cwd)) => {
+                    let Some(&i) = projects.get(cwd) else { continue };
+                    &mut found[i..=i]
+                }
+                (Some(i), Some(cwd)) if cwd != cwds[i].trim_end_matches('/') => continue,
+                (Some(i), _) => &mut found[i..=i],
+                (None, None) => &mut found[..],
+            };
+            for rows in targets {
+                rows.push(AgentSession {
+                    harness,
+                    id: parsed.id.clone(),
+                    title: parsed.title.clone(),
+                    created_at: millis(meta.created()),
+                    updated_at: millis(meta.modified()),
+                });
+            }
         }
     }
     // Files deleted since the last scan leave the cache; it tracks what is on
@@ -190,9 +197,9 @@ fn list(home: &Path, cwd: &str) -> Vec<AgentSession> {
 
 /// Off the main thread: it walks every Codex day folder and stats each file.
 #[tauri::command(async)]
-pub fn agent_sessions(cwd: String) -> Vec<AgentSession> {
+pub fn agent_sessions(cwds: Vec<String>) -> Vec<Vec<AgentSession>> {
     match crate::dirs_home() {
-        Some(home) => list(Path::new(&home), &cwd),
+        Some(home) => list(Path::new(&home), &cwds),
         None => Vec::new(),
     }
 }
@@ -245,7 +252,11 @@ mod tests {
                 r#"{"type":"message","message":{"role":"user","content":[{"type":"text","text":"fix pi"}]}}"#,
             ],
         );
-        let mut got: Vec<_> = list(&home, "/w/my.app/")
+        let mut batch = list(&home, &["/w/my.app/".into(), "/elsewhere".into()]);
+        let other = batch.pop().unwrap();
+        assert_eq!(other.len(), 1);
+        assert_eq!(other[0].id, "other");
+        let mut got: Vec<_> = batch.pop().unwrap()
             .into_iter()
             .map(|s| (s.harness, s.id, s.title.unwrap_or_default()))
             .collect();
@@ -264,7 +275,7 @@ mod tests {
     #[test]
     fn smoke_this_machine() {
         if let Some(home) = crate::dirs_home() {
-            for s in list(Path::new(&home), &home) {
+            for s in list(Path::new(&home), std::slice::from_ref(&home)).into_iter().flatten() {
                 eprintln!("{} {} {:?}", s.harness, s.id, s.title);
             }
         }

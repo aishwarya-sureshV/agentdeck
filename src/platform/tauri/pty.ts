@@ -28,6 +28,10 @@ let users = 0;
 let teardownTimer: ReturnType<typeof setTimeout> | undefined;
 
 function decodeBase64(data: string): Uint8Array {
+  const native = (Uint8Array as typeof Uint8Array & {
+    fromBase64?: (value: string) => Uint8Array;
+  }).fromBase64;
+  if (native) return native(data);
   const binary = atob(data);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {

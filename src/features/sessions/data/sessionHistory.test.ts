@@ -372,6 +372,13 @@ describe("filterSessionsByQuery", () => {
 });
 
 describe("replaceProjectHistory", () => {
+  it("keeps the history reference on unchanged polls across open cards", () => {
+    const a = summary("a", "/a", 3);
+    const current = [a, summary("b", "/b", 2)];
+    expect(replaceProjectHistory(current, "/a", [{ ...a }])).toBe(current);
+    expect(replaceProjectHistory(current, "/a", [{ ...a, pinned: true }])).not.toBe(current);
+  });
+
   it("swaps one project's rows and keeps the others cached", () => {
     const current = [
       summary("a1", "/tmp/project-a", 3),

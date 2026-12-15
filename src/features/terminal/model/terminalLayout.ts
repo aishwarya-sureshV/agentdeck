@@ -18,12 +18,19 @@ export function cellSize(term: Terminal): CellSize | null {
   const dims = (
     term as unknown as {
       _core?: {
-        _renderService?: { dimensions?: { css?: { cell?: CellSize } } };
+        _renderService?: { dimensions?: { css?: { cell?: CellSize }; device?: { cell?: CellSize } } };
       };
     }
-  )._core?._renderService?.dimensions?.css?.cell;
-  if (!dims || dims.width < 1 || dims.height < 1) return null;
-  return dims;
+  )._core?._renderService?.dimensions;
+  // xterm rounds its canvas to CSS pixels and divides by the current grid.
+  // Fitting with that rounded cell can alternate between two row counts.
+  const pixels = dims?.device?.cell;
+  const scale = term.element?.ownerDocument.defaultView?.devicePixelRatio;
+  const cell = pixels && scale
+    ? { width: pixels.width / scale, height: pixels.height / scale }
+    : dims?.css?.cell;
+  if (!cell || cell.width < 1 || cell.height < 1) return null;
+  return cell;
 }
 
 function availableSize(
@@ -41,22 +48,6 @@ function availableSize(
   return { width, height };
 }
 
-/** iTerm's cell spacing for a terminal, set when its profile is applied. */
-const gridBase = new WeakMap<Terminal, { lineHeight: number; letterSpacing: number }>();
-
-export function setGridBase(
-  term: Terminal,
-  base: { lineHeight: number; letterSpacing: number },
-): void {
-  gridBase.set(term, base);
-}
-
-export function resetGridStretch(term: Terminal): void {
-  const base = gridBase.get(term);
-  term.options.letterSpacing = base?.letterSpacing ?? 0;
-  term.options.lineHeight = base?.lineHeight ?? 1;
-}
-
 export function fitTerminal(
   term: Terminal,
   host: HTMLElement,
@@ -67,8 +58,7 @@ export function fitTerminal(
 
   // Cells keep iTerm's size at any pane size, like iTerm: the sliver past
   // the last whole cell stays empty instead of widening letters and rows.
-  resetGridStretch(term);
-  let cell = cellSize(term);
+  const cell = cellSize(term);
   if (!cell) return null;
 
   // Round down: a column past the pane edge is hidden, and full-screen TUIs
@@ -78,8 +68,6 @@ export function fitTerminal(
 
   if (term.cols !== cols || term.rows !== rows) {
     term.resize(cols, rows);
-    cell = cellSize(term);
-    if (!cell) return { cols, rows };
   }
 
   return { cols: term.cols, rows: term.rows };

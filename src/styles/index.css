@@ -505,11 +505,13 @@ html.is-mac.has-native-glass.has-native-glass-tint:not(.theme-light)
     radial-gradient(90% 60% at 100% 100%, rgb(255 255 255 / 0.015), transparent),
     linear-gradient(180deg, rgb(255 255 255 / 0.022), rgb(255 255 255 / 0.004) 140px);
   border: 1px solid transparent;
+  /* Real frost: the column's tint and sheen show through, blurred, instead
+     of a black drop shadow darkening the sheet and the gap around it. */
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.14),
-    inset 0 -1px 0 rgb(0 0 0 / 0.2),
-    0 18px 36px -8px rgb(0 0 0 / 0.45),
-    0 4px 10px rgb(0 0 0 / 0.2);
+    0 1px 3px rgb(0 0 0 / 0.08);
 }
 .project-sheet::after {
   content: "";
@@ -1866,6 +1868,24 @@ html.has-native-glass.glass-body:not(.theme-light) .body-glass {
 html.is-mac.has-native-glass.has-native-glass-tint.glass-body:not(.theme-light)
   .body-glass {
   background: color-mix(in srgb, var(--color-background-base) 0%, transparent);
+}
+
+/* The sessions pane wears the dropdowns' glass: the window blur shows through
+   a see-through theme tint under the popovers' faint light wash, so the
+   desktop's colours read through while the pane keeps the theme's hue. */
+html.has-native-glass:not(.theme-light) .body-glass.session-glass {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--color-content) 2%, transparent),
+      color-mix(in srgb, var(--color-content) 2%, transparent)
+    ),
+    color-mix(in srgb, var(--color-background-base) 55%, transparent);
+}
+
+/* AppKit already paints the theme tint; add only the wash. */
+html.is-mac.has-native-glass.has-native-glass-tint:not(.theme-light)
+  .body-glass.session-glass {
+  background: color-mix(in srgb, var(--color-content) 2%, transparent);
 }
 
 textarea,
@@ -3261,6 +3281,17 @@ html.theme-light .mono-pill {
   to {
     background-position: 0% center;
   }
+}
+
+/* Keep warm terminal grids laid out between switches. Moving them outside
+   the viewport lets xterm's IntersectionObserver pause background painting. */
+[data-workspace-tab][aria-hidden="true"]:has([data-session-drop] .agentdeck-terminal):not(:has([data-pane-body])) {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  visibility: hidden;
+  transform: translateX(-110vw);
 }
 
 .agentdeck-terminal {

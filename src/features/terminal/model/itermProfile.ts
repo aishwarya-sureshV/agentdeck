@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ITheme, Terminal } from "@xterm/xterm";
-import { cellSize, setGridBase } from "./terminalLayout";
+import { cellSize } from "./terminalLayout";
 
 /** xterm theme keys, plus iTerm's bold color (not an xterm key). */
 type ProfileTheme = ITheme & { bold?: string };
@@ -52,7 +52,6 @@ function matchItermCell(term: Terminal, profile: ItermProfile, zoom: number): vo
   }
   term.options.lineHeight = base.lineHeight;
   term.options.letterSpacing = base.letterSpacing;
-  setGridBase(term, base);
 }
 
 /**

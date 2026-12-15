@@ -21,8 +21,8 @@ export type PendingTerminal = {
   startedAt: number;
 };
 
-export function agentSessions(cwd: string): Promise<AgentSession[]> {
-  return invoke<AgentSession[]>("agent_sessions", { cwd });
+export function agentSessions(cwds: string[]): Promise<AgentSession[][]> {
+  return invoke<AgentSession[][]>("agent_sessions", { cwds });
 }
 
 /** Shell line for a session's agent, from `~/.config/agentdeck/agents.json`. */
@@ -41,7 +41,14 @@ const pending: PendingTerminal[] = [];
 
 /** Remember a fresh agent terminal so its transcript lands on that same tab. */
 export function registerPendingTerminal(entry: PendingTerminal): void {
+  if (!DISCOVERED_AGENTS.includes(entry.harness)) return;
+  forgetPendingTerminal(entry.sessionId);
   pending.push(entry);
+}
+
+export function forgetPendingTerminal(sessionId: string): void {
+  const index = pending.findIndex((entry) => entry.sessionId === sessionId);
+  if (index >= 0) pending.splice(index, 1);
 }
 
 /** Agent sessions to add to the sidebar, and which open tab each one belongs to. */
@@ -88,13 +95,14 @@ function importedIds(): Set<string> {
 export async function importAgentSessions(
   cwd: string,
   rows: readonly SessionSummary[],
+  found: readonly AgentSession[],
 ): Promise<Session[]> {
   const known = importedIds();
+  const previousSize = known.size;
   for (const row of rows) {
     known.add(row.id);
     if (row.providerSessionId) known.add(row.providerSessionId);
   }
-  const found = await agentSessions(cwd).catch(() => []);
   const saved: Session[] = [];
   for (const { session, rowId } of planImports(found, known, pending, cwd)) {
     const title = session.title!;
@@ -116,6 +124,9 @@ export async function importAgentSessions(
     known.add(session.id);
     saved.push(row);
   }
+  if (known.size === previousSize) return saved;
+  // Other project imports may have completed while these rows were saving.
+  if (saved.length) for (const id of importedIds()) known.add(id);
   try {
     localStorage.setItem(IMPORTED_KEY, JSON.stringify([...known]));
   } catch {

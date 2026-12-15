@@ -56,7 +56,14 @@ export function replaceProjectHistory(
   cwd: string,
   rows: SessionSummary[],
 ): SessionSummary[] {
-  const others = current.filter((entry) => !sameProjectPath(entry.cwd, cwd));
+  let index = 0;
+  let unchanged = true;
+  const others = current.filter((entry) => {
+    if (!sameProjectPath(entry.cwd, cwd)) return true;
+    if (!plainEqual(entry, rows[index++])) unchanged = false;
+    return false;
+  });
+  if (unchanged && index === rows.length) return current;
   return [...others, ...rows];
 }
 

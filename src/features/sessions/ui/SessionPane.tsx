@@ -311,7 +311,198 @@ export const SessionPane = memo(function SessionPane(input: SessionPaneProps) {
   return <LocalSessionPane {...props} />;
 });
 
-const LocalSessionPane = memo(function LocalSessionPane({
+const LocalSessionPane = memo(function LocalSessionPane(props: Props) {
+  const {
+    session, remoteSession, visible, focused, inSplit, currentProject,
+    onOpenInProject, onClose, onFocus, onPaneDragStart, onModelChange,
+  } = props;
+  const isEmpty = session.blocks.length === 0;
+  const title = inSplit ? sessionDisplayTitle(session.title, session.harness) : "";
+  useSyncExternalStore(
+    subscribeProjectChatBackground,
+    projectChatBackgroundRevision,
+    projectChatBackgroundRevision,
+  );
+  const globalBackgroundPath = useSyncExternalStore(
+    subscribeChatBackgroundPath,
+    loadChatBackgroundPath,
+    loadChatBackgroundPath,
+  );
+  const globalBackgroundEffect = useSyncExternalStore(
+    subscribeChatBackgroundPath,
+    loadNewThreadBackgroundEffect,
+    loadNewThreadBackgroundEffect,
+  );
+  // Renames, instructions and mascot picks re-render the agent's look.
+  useSyncExternalStore(subscribeMonos, monosSnapshot);
+  const mono = monoForSession(session.id);
+  const agent = mono ? monoLook(mono) : undefined;
+  // A Mono shows only its own background, never the project's or the app's.
+  const projectBackground = mono
+    ? monoChatBackground(mono.id)
+    : loadProjectChatBackgroundSettings(projectKey(session.cwd));
+  const projectBackgroundUrl = useProjectBackgroundEffect(
+    projectBackground?.path ?? null,
+    projectBackground?.effect ?? "none",
+    projectChatBackgroundImageRevision(),
+  );
+  const projectBackgroundStyle = projectBackground
+    ? ({
+        "--chat-background-image": projectBackgroundUrl
+          ? `url(${JSON.stringify(projectBackgroundUrl)})`
+          : "none",
+        "--chat-background-empty-opacity": String(
+          projectBackground.emptyOpacity,
+        ),
+        "--chat-background-session-opacity": String(
+          projectBackground.sessionOpacity,
+        ),
+      } as CSSProperties)
+    : undefined;
+  // Restore a saved run for this lead; its agents render on the sidebar card.
+  useEffect(() => {
+    if (!remoteSession && !session.inboxAsk && !session.worktreeRemoved)
+      void orchestrator.hydrate(session.id).catch(console.error);
+  }, [remoteSession, session.id, session.inboxAsk, session.worktreeRemoved]);
+  return (
+    <div
+      data-session-drop={session.id}
+      data-session-empty={isEmpty}
+      data-project-chat-background={!!projectBackground}
+      data-project-background-effect={projectBackground?.effect}
+      data-project-background-scope={projectBackground?.scope}
+      style={projectBackgroundStyle}
+      className={`${
+        agent && !projectBackground ? "" : "chat-pane-background "
+      }relative isolate flex h-full min-h-0 min-w-0 flex-1 flex-col`}
+      onMouseDown={() => onFocus(session.id)}
+    >
+      {projectBackground?.effect === "gradient-blur" ||
+      (!agent &&
+        !projectBackground &&
+        globalBackgroundPath &&
+        globalBackgroundEffect === "gradient-blur") ? (
+        <GradientBlurBackground />
+      ) : null}
+      {inSplit ? (
+        <div
+          data-split-header=""
+          className={`flex h-9 shrink-0 touch-none items-center gap-1.5 border-b border-stroke px-2 select-none ${
+            onPaneDragStart ? "cursor-grab active:cursor-grabbing" : ""
+          }`}
+          onPointerDown={(event) => {
+            if (event.button !== 0 || !onPaneDragStart) return;
+            if (
+              (event.target as HTMLElement | null)?.closest("[data-no-drag]")
+            ) {
+              return;
+            }
+            onPaneDragStart(event);
+          }}
+        >
+          {onPaneDragStart ? (
+            <GripVertical
+              className="size-3.5 shrink-0 text-content/35"
+              strokeWidth={1.75}
+            />
+          ) : null}
+          <span
+            className={`size-2 shrink-0 rounded-full ${focused ? "bg-accent" : "bg-transparent"}`}
+          />
+          {session.providerSessionId || !isEmpty ? (
+            <HarnessIcon harness={session.harness} className="size-3.5 shrink-0" />
+          ) : null}
+          {looksLikeProject(session.cwd) ? (
+            <span
+              className="flex min-w-0 shrink items-center gap-1.5 text-xs"
+              title={session.worktreeCwd ?? session.cwd}
+            >
+              <CurrentProjectIcon
+                cwd={session.cwd}
+                className="size-3.5"
+                mascotClassName="size-3"
+              />
+              <span className="truncate font-semibold text-content">
+                {projectName(session.cwd)}
+              </span>
+              <span className="text-content/35">›</span>
+              {session.branch ? (
+                <>
+                  <span className="truncate text-content/55">{session.branch}</span>
+                  <span className="text-content/35">›</span>
+                </>
+              ) : null}
+            </span>
+          ) : null}
+          <span
+            className="min-w-0 flex-1 truncate text-xs text-content"
+            title={title}
+          >
+            {title}
+          </span>
+          {onOpenInProject &&
+          currentProject &&
+          looksLikeProject(session.cwd) &&
+          !sameProjectPath(session.cwd, currentProject) ? (
+            <button
+              type="button"
+              data-no-drag
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenInProject(session.cwd);
+              }}
+              className="flex h-5 shrink-0 items-center rounded-md bg-content/7 px-1.5 text-[11px] text-content/70 hover:bg-content/12 hover:text-content"
+            >
+              Open in {projectName(session.cwd)} ↗
+            </button>
+          ) : null}
+          <PaneStatus sessionId={session.id} />
+          <button
+            type="button"
+            title={`Close Pane (${MOD}W)`}
+            aria-label="Close pane"
+            data-no-drag
+            className="grid size-5 shrink-0 place-items-center rounded text-content/50 hover:bg-content/10 hover:text-content"
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose(session.id);
+            }}
+          >
+            <X className="size-3" strokeWidth={1.75} />
+          </button>
+        </div>
+      ) : null}
+      {!remoteSession && !agent && !session.inboxAsk ? (
+        <div className="flex min-h-0 min-w-0 flex-1">
+          <SessionTerminal
+            session={session}
+            active={visible && focused}
+            // The pane carries the sidebar's tint and sheen; the profile background
+            // would cover them.
+            seeThrough
+            onHarnessChange={(harness) =>
+              onModelChange(session.id, harness, preferredModelId(harness))
+            }
+          />
+        </div>
+      ) : (
+        <SessionChat
+          {...props}
+          agent={agent}
+          hasChatBackground={!!(projectBackground || globalBackgroundPath)}
+        />
+      )}
+    </div>
+  );
+});
+
+// Terminal sessions never need chat history grouping, composer state or transcript listeners.
+function SessionChat({
+  agent,
+  hasChatBackground,
   remoteSession = false,
   remoteFeatures,
   remoteSessionLoading = false,
@@ -324,14 +515,11 @@ const LocalSessionPane = memo(function LocalSessionPane({
   focused,
   addToChatTarget = focused,
   inSplit,
-  currentProject,
-  onOpenInProject,
   composerFocused,
   composerFocusToken,
   recents,
   hideProjectPicker,
   onFocus,
-  onClose,
   onCwdChange,
   onBranchChange,
   onWorktreeChange,
@@ -386,9 +574,8 @@ const LocalSessionPane = memo(function LocalSessionPane({
   onBtwStop,
   onBtwModelChange,
   onNewTerminal,
-  onPaneDragStart,
   transcriptPool,
-}: Props) {
+}: Props & { agent?: ReturnType<typeof monoLook>; hasChatBackground: boolean }) {
   const orchestrationRuns = useSyncExternalStore(
     orchestrator.subscribe,
     orchestrator.snapshot,
@@ -399,7 +586,6 @@ const LocalSessionPane = memo(function LocalSessionPane({
       (run.status === "active" || run.status === "paused") &&
       sameCheckout(orchestrationCheckoutCwd(run), sessionWorkCwd(session)),
   );
-  const title = sessionDisplayTitle(session.title, session.harness);
   const isEmpty = session.blocks.length === 0;
   const editedPaths = useMemo(
     () => (session.busy ? undefined : sessionEditPaths(session.blocks)),
@@ -416,47 +602,6 @@ const LocalSessionPane = memo(function LocalSessionPane({
     !remote && !monoForSession(session.id) && canEditLastTurn(session);
   const turnRecall = editLastTurnSupported ? lastTurnRecall(session) : null;
   const draftBlock = sessionDraftBlock(session);
-  useSyncExternalStore(
-    subscribeProjectChatBackground,
-    projectChatBackgroundRevision,
-    projectChatBackgroundRevision,
-  );
-  const globalBackgroundPath = useSyncExternalStore(
-    subscribeChatBackgroundPath,
-    loadChatBackgroundPath,
-    loadChatBackgroundPath,
-  );
-  const globalBackgroundEffect = useSyncExternalStore(
-    subscribeChatBackgroundPath,
-    loadNewThreadBackgroundEffect,
-    loadNewThreadBackgroundEffect,
-  );
-  // Renames, instructions and mascot picks re-render the agent's look.
-  useSyncExternalStore(subscribeMonos, monosSnapshot);
-  const mono = monoForSession(session.id);
-  const agent = mono ? monoLook(mono) : undefined;
-  // A Mono shows only its own background, never the project's or the app's.
-  const projectBackground = mono
-    ? monoChatBackground(mono.id)
-    : loadProjectChatBackgroundSettings(projectKey(session.cwd));
-  const projectBackgroundUrl = useProjectBackgroundEffect(
-    projectBackground?.path ?? null,
-    projectBackground?.effect ?? "none",
-    projectChatBackgroundImageRevision(),
-  );
-  const projectBackgroundStyle = projectBackground
-    ? ({
-        "--chat-background-image": projectBackgroundUrl
-          ? `url(${JSON.stringify(projectBackgroundUrl)})`
-          : "none",
-        "--chat-background-empty-opacity": String(
-          projectBackground.emptyOpacity,
-        ),
-        "--chat-background-session-opacity": String(
-          projectBackground.sessionOpacity,
-        ),
-      } as CSSProperties)
-    : undefined;
   const approve = useCallback(
     (requestId: number, decision: ApprovalDecision) =>
       onApproval(session.id, requestId, decision),
@@ -499,11 +644,6 @@ const LocalSessionPane = memo(function LocalSessionPane({
   useEffect(() => {
     if (!visible) setModelWelcome(null);
   }, [visible]);
-  // Restore a saved run for this lead; its agents render on the sidebar card.
-  useEffect(() => {
-    if (!remote && !session.inboxAsk && !session.worktreeRemoved)
-      void orchestrator.hydrate(session.id).catch(console.error);
-  }, [remote, session.id, session.inboxAsk, session.worktreeRemoved]);
   const [quoteRequest, setQuoteRequest] = useState<QuoteRequest>();
   const btw = useBtwConversation({
     available:
@@ -810,25 +950,7 @@ const LocalSessionPane = memo(function LocalSessionPane({
   );
 
   return (
-    <div
-      data-session-drop={session.id}
-      data-session-empty={isEmpty}
-      data-project-chat-background={!!projectBackground}
-      data-project-background-effect={projectBackground?.effect}
-      data-project-background-scope={projectBackground?.scope}
-      style={projectBackgroundStyle}
-      className={`${
-        agent && !projectBackground ? "" : "chat-pane-background "
-      }relative isolate flex h-full min-h-0 min-w-0 flex-1 flex-col`}
-      onMouseDown={() => onFocus(session.id)}
-    >
-      {projectBackground?.effect === "gradient-blur" ||
-      (!agent &&
-        !projectBackground &&
-        globalBackgroundPath &&
-        globalBackgroundEffect === "gradient-blur") ? (
-        <GradientBlurBackground />
-      ) : null}
+    <>
       {modelWelcome && visible ? (
         modelWelcome.kind === "astra" ? (
           <AstraWelcome key={modelWelcome.run} onDone={dismissModelWelcome} />
@@ -836,109 +958,6 @@ const LocalSessionPane = memo(function LocalSessionPane({
           <OpusWelcome key={modelWelcome.run} onDone={dismissModelWelcome} />
         )
       ) : null}
-      {inSplit ? (
-        <div
-          data-split-header=""
-          className={`flex h-9 shrink-0 touch-none items-center gap-1.5 border-b border-stroke px-2 select-none ${
-            onPaneDragStart ? "cursor-grab active:cursor-grabbing" : ""
-          }`}
-          onPointerDown={(event) => {
-            if (event.button !== 0 || !onPaneDragStart) return;
-            if (
-              (event.target as HTMLElement | null)?.closest("[data-no-drag]")
-            ) {
-              return;
-            }
-            onPaneDragStart(event);
-          }}
-        >
-          {onPaneDragStart ? (
-            <GripVertical
-              className="size-3.5 shrink-0 text-content/35"
-              strokeWidth={1.75}
-            />
-          ) : null}
-          <span
-            className={`size-2 shrink-0 rounded-full ${focused ? "bg-accent" : "bg-transparent"}`}
-          />
-          {session.providerSessionId || !isEmpty ? (
-            <HarnessIcon harness={session.harness} className="size-3.5 shrink-0" />
-          ) : null}
-          {looksLikeProject(session.cwd) ? (
-            <span
-              className="flex min-w-0 shrink items-center gap-1.5 text-xs"
-              title={session.worktreeCwd ?? session.cwd}
-            >
-              <CurrentProjectIcon
-                cwd={session.cwd}
-                className="size-3.5"
-                mascotClassName="size-3"
-              />
-              <span className="truncate font-semibold text-content">
-                {projectName(session.cwd)}
-              </span>
-              <span className="text-content/35">›</span>
-              {session.branch ? (
-                <>
-                  <span className="truncate text-content/55">{session.branch}</span>
-                  <span className="text-content/35">›</span>
-                </>
-              ) : null}
-            </span>
-          ) : null}
-          <span
-            className="min-w-0 flex-1 truncate text-xs text-content"
-            title={title}
-          >
-            {title}
-          </span>
-          {onOpenInProject &&
-          currentProject &&
-          looksLikeProject(session.cwd) &&
-          !sameProjectPath(session.cwd, currentProject) ? (
-            <button
-              type="button"
-              data-no-drag
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenInProject(session.cwd);
-              }}
-              className="flex h-5 shrink-0 items-center rounded-md bg-content/7 px-1.5 text-[11px] text-content/70 hover:bg-content/12 hover:text-content"
-            >
-              Open in {projectName(session.cwd)} ↗
-            </button>
-          ) : null}
-          <PaneStatus sessionId={session.id} />
-          <button
-            type="button"
-            title={`Close Pane (${MOD}W)`}
-            aria-label="Close pane"
-            data-no-drag
-            className="grid size-5 shrink-0 place-items-center rounded text-content/50 hover:bg-content/10 hover:text-content"
-            onPointerDown={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose(session.id);
-            }}
-          >
-            <X className="size-3" strokeWidth={1.75} />
-          </button>
-        </div>
-      ) : null}
-      {!remoteSession && !agent && !session.inboxAsk ? (
-        <div className="flex min-h-0 min-w-0 flex-1">
-          <SessionTerminal
-            session={session}
-            active={visible && focused}
-            seeThrough={Boolean(projectBackground?.path || globalBackgroundPath)}
-            onHarnessChange={(harness) =>
-              onModelChange(session.id, harness, preferredModelId(harness))
-            }
-          />
-        </div>
-      ) : (
       <div className="flex min-h-0 min-w-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div
@@ -990,9 +1009,7 @@ const LocalSessionPane = memo(function LocalSessionPane({
               ) : (
                 <EmptySession
                   cwd={session.cwd}
-                  hasChatBackground={Boolean(
-                    projectBackground || globalBackgroundPath,
-                  )}
+                  hasChatBackground={hasChatBackground}
                   composer={
                     dockComposer ? undefined : (
                       <div
@@ -1357,10 +1374,9 @@ const LocalSessionPane = memo(function LocalSessionPane({
           />
         </div>
       </div>
-      )}
-    </div>
+    </>
   );
-});
+}
 
 /** The providers whose plan usage a Mono on `harness` shows by its composer. */
 function monoUsageProviders(harness: HarnessId): RateLimitProvider[] {

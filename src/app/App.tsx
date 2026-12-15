@@ -540,6 +540,7 @@ import {
 } from "../features/sessions/model/session";
 import {
   agentPicked,
+  forgetAgentStart,
   presetAgent,
   setStartElsewhere,
 } from "../features/sessions/model/agentStart";
@@ -733,7 +734,7 @@ import { mountedTabIds, touchTabRecency } from "../features/workspace/model/tabK
 import { PaneTree } from "../features/workspace/ui/PaneTree";
 import { SessionPane } from "../features/sessions/ui/SessionPane";
 import { SessionSurface } from "../features/sessions/ui/SessionSurface";
-import { importAgentSessions } from "../features/sessions/data/agentSessions";
+import { agentSessions, forgetPendingTerminal, importAgentSessions, type AgentSession } from "../features/sessions/data/agentSessions";
 import {
   useTerminalStatuses,
   type TerminalStatus,
@@ -1574,9 +1575,8 @@ function Workspace({
   const tabRecencyRef = useRef<string[]>([]);
   if (tabRecencyRef.current[0] !== activeTabId)
     tabRecencyRef.current = touchTabRecency(tabRecencyRef.current, activeTabId);
-  tabRecencyRef.current = tabRecencyRef.current.filter((id) =>
-    tabs.some((tab) => tab.id === id),
-  );
+  const tabIds = useMemo(() => new Set(tabs.map((tab) => tab.id)), [tabs]);
+  tabRecencyRef.current = tabRecencyRef.current.filter((id) => tabIds.has(id));
   const mountedTabs = mountedTabIds(
     tabs,
     activeTabId,
@@ -2682,7 +2682,7 @@ function Workspace({
     };
   }, [flushHarnessEvents, keepWorkspaceTab, readProjectReturnMemory]);
 
-  const refreshHistory = useCallback(async (cwd: string) => {
+  const refreshHistory = useCallback(async (cwd: string, discovery?: Promise<AgentSession[]>) => {
     if (!cwd || cwd === "~") return;
     // `history` holds every visited project's rows and the sidebar filters it
     // by cwd, so a project loaded once paints from cache on the way back and
@@ -2693,11 +2693,19 @@ function Workspace({
     const key = normalizeProjectPath(cwd);
     setHistoryErrorCwd((prev) => (prev === key ? null : prev));
     try {
-      let rows = await listSessionsByProject(cwd);
-      // Agent sessions started in any terminal (this app's or iTerm) join the list.
-      const imported = await importAgentSessions(cwd, rows);
+      const publish = (rows: SessionSummary[]) => {
+        if (!shownInSidebar(cwd)) return;
+        setHistory((current) => replaceProjectHistory(current, cwd, rows));
+        setLoadedProjects((prev) => prev.has(key) ? prev : new Set(prev).add(key));
+      };
+      const rows = await listSessionsByProject(cwd);
+      // Paint saved rows immediately. Defer a first empty state until discovery finishes.
+      const deferEmpty = discovery && !rows.length && !loadedProjectsRef.current.has(key);
+      if (!deferEmpty) publish(rows);
+      if (!discovery) return;
+      const imported = await importAgentSessions(cwd, rows, await discovery);
       if (imported.length) {
-        rows = await listSessionsByProject(cwd);
+        publish(await listSessionsByProject(cwd));
         // An open tab that started one of them takes its title and agent id.
         const byId = new Map(imported.map((session) => [session.id, session]));
         updateSessionState(sessionsRef, setSessions, (sessions) =>
@@ -2713,12 +2721,7 @@ function Workspace({
               : session;
           }),
         );
-      }
-      if (!shownInSidebar(cwd)) return;
-      setHistory((current) => replaceProjectHistory(current, cwd, rows));
-      setLoadedProjects((prev) =>
-        prev.has(key) ? prev : new Set(prev).add(key),
-      );
+      } else if (deferEmpty) publish(rows);
     } catch {
       if (cwd !== sidebarCwdRef.current) return;
       // A failed revalidate keeps the cached cards rather than replacing a
@@ -2728,22 +2731,26 @@ function Workspace({
   }, []);
 
   useEffect(() => {
-    void refreshHistory(sidebarCwd);
-    // ponytail: 5s poll of ~/.claude/projects; switch to an fs watcher if it shows in profiles.
-    const timer = window.setInterval(() => void refreshHistory(sidebarCwd), 5000);
-    return () => window.clearInterval(timer);
-  }, [sidebarCwd, refreshHistory]);
-
-  // The other open cards list and import their sessions the same way.
-  useEffect(() => {
-    if (!otherCardKey) return;
-    const refresh = () => {
-      for (const path of otherCardKey.split("\0")) void refreshHistory(path);
+    const paths = [sidebarCwd, ...otherCardKey.split("\0")].filter((path) => path && path !== "~");
+    if (!paths.length) return;
+    let refreshing = false;
+    const refresh = async () => {
+      if (refreshing || document.hidden) return;
+      refreshing = true;
+      const batch = agentSessions(paths).catch(() => []);
+      await Promise.all(paths.map((path, i) =>
+        refreshHistory(path, batch.then((rows) => rows[i] ?? [])),
+      ));
+      refreshing = false;
     };
-    refresh();
+    void refresh();
     const timer = window.setInterval(refresh, 5000);
-    return () => window.clearInterval(timer);
-  }, [otherCardKey, refreshHistory]);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [sidebarCwd, otherCardKey, refreshHistory]);
 
   useEffect(() => {
     if (!inboxViewOpen) return;
@@ -2840,6 +2847,8 @@ function Workspace({
       for (const sessionId of observedSessions.current.keys()) {
         if (liveIds.has(sessionId)) continue;
         observedSessions.current.delete(sessionId);
+        forgetAgentStart(sessionId);
+        forgetPendingTerminal(sessionId);
         pendingPersist.current.delete(sessionId);
       }
       if (pendingPersist.current.size === 0) return;
@@ -14525,7 +14534,7 @@ function Workspace({
 
                 <div
                   className={`flex min-h-0 min-w-0 flex-1 flex-col${
-                    insetLayout ? "" : " body-glass"
+                    insetLayout ? "" : " body-glass session-glass"
                   }`}
                 >
                   <div
@@ -14636,6 +14645,7 @@ function Workspace({
                                   <div
                                     key={tab.id}
                                     data-workspace-tab={tab.id}
+                                    inert={tab.id !== activeTabId || monoCovers}
                                     aria-hidden={
                                       tab.id !== activeTabId || monoCovers
                                     }

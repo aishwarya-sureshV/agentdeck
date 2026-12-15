@@ -2,10 +2,14 @@ import type { HarnessId } from "./session";
 
 // Menus that create a session and pick its agent in one go (a project card's
 // +, the new tab's folder chip) hand the agent to the tab about to mount.
-// ponytail: never pruned; one entry per menu-started session, a few bytes each.
 const presets = new Map<string, HarnessId>();
 // Sessions whose agent was chosen; until then a tab shows no agent's mark.
 const picked = new Set<string>();
+
+export function forgetAgentStart(sessionId: string) {
+  presets.delete(sessionId);
+  picked.delete(sessionId);
+}
 
 export function presetAgent(sessionId: string, harness: HarnessId) {
   presets.set(sessionId, harness);

@@ -4,6 +4,12 @@ import { boldColorFilter } from "./boldColor";
 const GREEN = "\x1b[38;2;105;185;76m";
 
 describe("boldColorFilter", () => {
+  it("keeps repeated colours stateful across split redraws", () => {
+    const f = boldColorFilter();
+    expect(f("\x1b[32ma\x1b[32mb\x1b[")).toBe("\x1b[32m\x1b[1ma\x1b[32mb");
+    expect(f("mplain\x1b[32mc")).toBe("\x1b[mplain\x1b[32m\x1b[1mc");
+  });
+
   it("paints bold default-color text and restores it after", () => {
     const f = boldColorFilter("#69b94c");
     expect(f("\x1b[1mBash\x1b[22m x")).toBe(`\x1b[1m${GREEN}Bash\x1b[22m\x1b[39m x`);

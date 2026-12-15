@@ -47,11 +47,23 @@ export const IDLE_AFTER_MS = 1500;
 export function trackTerminalStatus(sessionId: string) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let needsYou = false;
+  let idleAt = 0;
+  // One timer per stream. A redraw only moves the deadline.
+  const checkIdle = () => {
+    const remaining = idleAt - performance.now();
+    if (remaining > 0) {
+      timer = setTimeout(checkIdle, Math.ceil(remaining));
+      return;
+    }
+    timer = undefined;
+    setTerminalStatus(sessionId, null);
+  };
   return {
     activity(kind: "output" | "bell" | "input") {
       if (kind === "bell") {
         needsYou = true;
         clearTimeout(timer);
+        timer = undefined;
         setTerminalStatus(sessionId, "needs-you");
         return;
       }
@@ -63,12 +75,14 @@ export function trackTerminalStatus(sessionId: string) {
         return;
       }
       if (needsYou) return;
+      idleAt = performance.now() + IDLE_AFTER_MS;
+      if (timer !== undefined) return;
+      timer = setTimeout(checkIdle, IDLE_AFTER_MS);
       setTerminalStatus(sessionId, "working");
-      clearTimeout(timer);
-      timer = setTimeout(() => setTerminalStatus(sessionId, null), IDLE_AFTER_MS);
     },
     dispose() {
       clearTimeout(timer);
+      timer = undefined;
       setTerminalStatus(sessionId, null);
     },
   };

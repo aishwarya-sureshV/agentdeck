@@ -24,9 +24,8 @@ const xterm = vi.hoisted(() => ({
   loadAddon: vi.fn(),
 }));
 vi.mock("../model/terminalLayout", () => ({
-  fitTerminal: () => null,
+  fitTerminal: () => ({ cols: 80, rows: 24 }),
   applyTerminalChrome: () => {},
-  resetGridStretch: () => {},
 }));
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
@@ -313,5 +312,21 @@ it("uses the terminal-specific font stack", async () => {
     });
     host.remove();
     document.documentElement.style.removeProperty("--font-terminal");
+  }
+});
+
+it("starts at the fitted size without replaying stale resizes on tab switches", async () => {
+  const { host, root } = setup();
+  const view = (active: boolean) =>
+    createElement(TerminalView, { id: "grid", cwd: "/tmp", active });
+  try {
+    await act(async () => root.render(view(true)));
+    await act(async () => root.render(view(false)));
+    await act(async () => root.render(view(true)));
+    expect(pty.spawnPty).toHaveBeenCalledTimes(1);
+    expect(pty.resizePty).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
   }
 });

@@ -78,6 +78,11 @@ export function lockOverscroll(
   el: HTMLElement,
   axis: "both" | "horizontal" = "both",
 ): () => void {
+  // Let the compositor scroll without waiting for a blocking wheel handler.
+  if (axis === "both" && el.classList.contains("overscroll-none") &&
+      globalThis.CSS?.supports?.("overscroll-behavior", "none")) {
+    return () => {};
+  }
   const onWheel = (e: WheelEvent) => {
     if (axis === "horizontal") {
       // Let vertical gestures chain to the review's outer scroller, even if

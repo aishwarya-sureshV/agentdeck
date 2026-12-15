@@ -19,25 +19,29 @@ fn default_agents() -> Value {
         // A resumed session keeps the model it was saved with.
         "pi":       { "new": "pi --model codex/gpt-6.2-sol || pi", "resume": "pi --session {id}" },
         "grok":     { "new": "grok" },
-        "devin":    { "new": "devin" }
+        "devin":    { "new": "devin" },
+        "hermes":   { "new": "hermes --tui", "resume": "hermes --tui --resume {id}" },
+        "omp":      { "new": "omp" },
+        "fx":       { "new": "fx" }
     })
 }
 
-/// Reads `~/.config/agentdeck/agents.json`, writing the defaults on first use.
+/// The built-in agents with `~/.config/agentdeck/agents.json` laid over them,
+/// so an agent added to the defaults later still shows up once installed.
+/// The file's entries win; `"new": ""` hides one. Written on first use.
 fn agents() -> Map<String, Value> {
     let defaults = default_agents();
-    let Some(path) = config_path() else {
-        return defaults.as_object().cloned().unwrap_or_default();
-    };
+    let mut merged = defaults.as_object().cloned().unwrap_or_default();
+    let Some(path) = config_path() else { return merged };
     if let Ok(text) = std::fs::read_to_string(&path) {
         if let Ok(Value::Object(map)) = serde_json::from_str(&text) {
-            return map;
+            merged.extend(map);
         }
     } else if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
         let _ = std::fs::write(&path, serde_json::to_string_pretty(&defaults).unwrap_or_default());
     }
-    defaults.as_object().cloned().unwrap_or_default()
+    merged
 }
 
 fn shell_quote(value: &str) -> String {
@@ -90,6 +94,7 @@ mod tests {
         assert_eq!(command_line(&agents, "pi", "p1", true), "pi --session 'p1'");
         assert_eq!(command_line(&agents, "pi", "", false), "pi --model codex/gpt-6.2-sol || pi");
         assert_eq!(command_line(&agents, "grok", "x", true), "grok");
+        assert_eq!(command_line(&agents, "hermes", "h1", true), "hermes --tui --resume 'h1'");
         assert_eq!(command_line(&agents, "nope", "x", false), "");
         assert!(on_path("sh -c x", "/nowhere:/bin"));
         assert!(!on_path("definitely-not-a-binary", "/bin:/usr/bin"));

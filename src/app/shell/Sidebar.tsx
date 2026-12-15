@@ -954,7 +954,6 @@ function SidebarComponent(props: Props) {
     sessionListLimit,
     activeUngroupedIndex,
   );
-  const shownUngrouped = ungroupedVisible.slice(0, shownUngroupedCount);
   const fullSessionListEntries = buildSessionList(
     listedVisibleSessions,
     sessionFolders,
@@ -962,13 +961,15 @@ function SidebarComponent(props: Props) {
     pinnedSessionsCollapsed,
     reminderGroup,
   );
-  const sessionListEntries = buildSessionList(
-    listedVisibleSessions,
-    sessionFolders,
-    shownUngrouped,
-    pinnedSessionsCollapsed,
-    reminderGroup,
-  );
+  const sessionListEntries = shownUngroupedCount >= ungroupedVisible.length
+    ? fullSessionListEntries
+    : buildSessionList(
+        listedVisibleSessions,
+        sessionFolders,
+        ungroupedVisible.slice(0, shownUngroupedCount),
+        pinnedSessionsCollapsed,
+        reminderGroup,
+      );
   const firstLooseSessionIndex = sessionListEntries.findIndex(
     (entry) => entry.kind === "session",
   );
@@ -3811,7 +3812,7 @@ function SidebarComponent(props: Props) {
         <div
           className={
             stacked
-              ? "project-cards flex min-h-0 flex-1 flex-col overflow-y-auto pb-2"
+              ? "project-cards flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-none pb-2"
               : "contents"
           }
         >
